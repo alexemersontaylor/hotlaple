@@ -4,6 +4,12 @@ compatibility_date = "2026-11-01"
 workers_dev = true
 preview_urls = false
 
+# the real address. Cloudflare creates the DNS records and the https certificate for these on deploy.
+routes = [
+  { pattern = "hotlaple.fun", custom_domain = true },
+  { pattern = "www.hotlaple.fun", custom_domain = true }
+]
+
 [[d1_databases]]
 binding = "DB"
 database_name = "hotlaple"

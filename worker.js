@@ -50,6 +50,10 @@ async function claimName(env, game, player, name) {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    // one home: www and the old workers.dev link both go to https://hotlaple.fun (308 keeps POSTs working)
+    if (url.hostname === 'www.hotlaple.fun' || url.hostname.endsWith('.workers.dev')) {
+      return Response.redirect('https://hotlaple.fun' + url.pathname + url.search, req.method === 'GET' || req.method === 'HEAD' ? 301 : 308);
+    }
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors(req) });
     if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html'))
       return new Response(PAGE, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=60' } });
