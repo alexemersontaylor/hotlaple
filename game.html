@@ -119,6 +119,7 @@ canvas{display:block}
 .go:active{transform:translateY(3px);box-shadow:0 2px 0 #c79f00}
 .go.alt{background:#f0f3f5;color:var(--ink);box-shadow:0 5px 0 #d3dbe0;margin-top:12px}
 .help{font-size:14px;color:#5a6a74;line-height:1.6;margin-bottom:16px}
+@media (pointer:coarse){.help .kb{display:none}}
 .help kbd{font:700 12px Rubik,system-ui,-apple-system,sans-serif;background:#f0f3f5;border-radius:6px;padding:2px 6px;color:var(--ink)}
 .toast{position:absolute;left:50%;bottom:110px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:12px;font:700 14px Rubik,system-ui,-apple-system,sans-serif;display:none}
 /* rankings */
@@ -208,7 +209,7 @@ canvas{display:block}
     <p class="derr" id="dErr2"></p></div>
   <div class="livery" id="livery"><span>Livery</span></div>
   <p class="rotate">📱 Turn your phone sideways for the best view.</p>
-  <p class="help"><kbd>W</kbd> gas · <kbd>S</kbd> brake · <kbd>A</kbd><kbd>D</kbd> steer · go on green, not before</p>
+  <p class="help"><span class="kb"><kbd>W</kbd> gas · <kbd>S</kbd> brake · <kbd>A</kbd><kbd>D</kbd> steer · </span>Go on green, not before.</p>
   <button class="go" id="startBtn">Race</button>
   <button class="go alt" id="boardBtn">Today's rankings</button>
   <button class="go alt" id="pastBtn">Past tracks</button>
