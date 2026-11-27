@@ -6,7 +6,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>HotLaple</title>
+<title>HotLaple · a new F1-style race track every day</title>
+<meta name="description" content="Free daily racing game. A new Grand Prix circuit every day, one lap, global leaderboard. Play in your browser on computer or phone.">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;900&display=swap" rel="stylesheet">
 <style>
 /*
@@ -163,6 +164,8 @@ canvas{display:block}
 .ad.banner{min-height:90px;border-radius:14px;background:#f0f3f5;display:grid;place-items:center;color:#7b8f99;font:500 12px Rubik,system-ui,-apple-system,sans-serif;margin-bottom:14px}
 .ad.live{background:none;display:block}
 @media (min-width:1200px){.ad.banner{display:none}}
+.foot{margin:14px 0 0;text-align:center;font-size:12px;color:#7b8f99}.foot a{color:#5a6a74;text-decoration:none}.foot a:hover{text-decoration:underline}
+@media (max-height:500px){.foot{margin-top:8px}}
 .note{font-size:13px;color:#5a6a74;margin-top:14px;text-align:center}
 /* track review (owner only) */
 .card.wide{width:min(600px,100%)}
@@ -215,6 +218,7 @@ canvas{display:block}
   <button class="go alt" id="pastBtn">Past tracks</button>
   <button class="go alt" id="revBtn" style="display:none">Review upcoming tracks</button>
   <button class="go alt" id="rplBtn" style="display:none">Daily replays</button>
+  <p class="foot"><a href="https://hotlaple.fun/about" target="_blank" rel="noopener">How to play</a> · <a href="https://hotlaple.fun/privacy" target="_blank" rel="noopener">Privacy</a> · <a href="https://hotlaple.fun/terms" target="_blank" rel="noopener">Terms</a></p>
 </div></div>
 
 <div class="overlay rank" id="revO"><div class="card wide">
@@ -1087,7 +1091,7 @@ $('boardBtn').onclick = () => openRank(false);
 let adsLoaded = false;
 function fillAds(){
   if (!ADSENSE_CLIENT || adsLoaded) return; adsLoaded = true;
-  const sc = document.createElement('script'); sc.async = true; sc.crossOrigin = 'anonymous'; sc.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=' + encodeURIComponent(ADSENSE_CLIENT); document.head.append(sc);
+  if (!document.querySelector('script[src*="adsbygoogle.js"]')){ const sc = document.createElement('script'); sc.async = true; sc.crossOrigin = 'anonymous'; sc.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=' + encodeURIComponent(ADSENSE_CLIENT); document.head.append(sc); }
   for (const el of document.querySelectorAll('[data-ad]')){ const slot = AD_SLOTS[el.dataset.ad]; if (!slot) continue; el.classList.add('live'); const box = el.querySelector('i') || el; box.textContent = '';
     const ins = document.createElement('ins'); ins.className = 'adsbygoogle'; ins.style.display = 'block'; ins.dataset.adClient = ADSENSE_CLIENT; ins.dataset.adSlot = slot;
     if (el.dataset.ad === 'bottom'){ ins.dataset.adFormat = 'auto'; ins.dataset.fullWidthResponsive = 'true'; } else if (el.dataset.ad === 'top'){ ins.style.width = '320px'; ins.style.height = '50px'; } else { ins.style.width = '160px'; ins.style.height = '600px'; }
