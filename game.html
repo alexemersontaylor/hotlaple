@@ -859,7 +859,7 @@ function flash(t, c){ const d = $('delta'); d.textContent = t; d.className = 'de
 
 /* ================= sound: a synthesised turbo V6, tyres, kerbs, wind and crowd, mixed through a compressor ================= */
 let AC = null, A = null, muted = store.get('gl:mute', false);
-const ENGINE_SOUND = false;   // the car itself is silent; tyres, kerbs, wind, crowd and the start/finish chimes stay
+const ENGINE_SOUND = true;    // a normal road-car engine: deep and smooth, about 900 rpm at idle to 6,500 at the top of each gear
 // one looped engine cycle: rich harmonics, a punch at each firing, uneven pulses for the growl, a little combustion noise
 function makeEngineBuf(f0, bright){
   const SR = AC.sampleRate, P = Math.round(SR / f0), cyc = 96, b = AC.createBuffer(1, P * cyc, SR), d = b.getChannelData(0), rnd = rng(7 + f0);
@@ -906,16 +906,16 @@ function audioInit(){
 }
 function soundUpdate(p){
   if (!A) return; const t = AC.currentTime, set = (prm, v, tc) => prm.setTargetAtTime(v, t, tc || .05);
-  const on = p.on && !muted, rpm = p.rpm, fire = 70 + rpm * 690;            // firing frequency: about 750 Hz at 15,000 rpm
+  const on = p.on && !muted, rpm = p.rpm, fire = 26 + rpm * 196;            // a four-cylinder road engine: about 30 Hz at idle, 215 Hz at 6,500 rpm
   A.eLo.playbackRate.setTargetAtTime(fire / 110, t, .02); A.eHi.playbackRate.setTargetAtTime(fire / 220, t, .02);
   const hi = clamp((rpm - .2) / .65, 0, 1);
   set(A.gLo.gain, Math.cos(hi * Math.PI/2)); set(A.gHi.gain, Math.sin(hi * Math.PI/2) * .9);
-  set(A.eF.frequency, 600 + rpm * (p.gas ? 5600 : 1700), .04);
-  let vol = on && ENGINE_SOUND ? (p.gas ? .55 : .28) * (.55 + .45 * rpm) : 0;
+  set(A.eF.frequency, 320 + rpm * (p.gas ? 2300 : 800), .05);
+  let vol = on && ENGINE_SOUND ? (p.gas ? .5 : .32) * (.62 + .38 * rpm) : 0;
   if (on && p.gas && rpm > .985) vol *= Math.sin(t * 140) > 0 ? 1 : .45;  // rev limiter
   set(A.eG.gain, vol, .03);
-  set(A.exF.frequency, fire * 2.2, .03); set(A.exG.gain, on && ENGINE_SOUND ? (p.gas ? .07 : .025) * (.3 + rpm) : 0);
-  set(A.tb.frequency, 2400 + rpm * 5400, .12); set(A.tbG.gain, on && ENGINE_SOUND && p.gas ? .0055 * rpm * rpm : 0, .2);
+  set(A.exF.frequency, fire * 3, .03); set(A.exG.gain, on && ENGINE_SOUND ? (p.gas ? .03 : .012) * (.3 + rpm) : 0);
+  set(A.tb.frequency, 2400 + rpm * 5400, .12); set(A.tbG.gain, 0, .2);   // no turbo whistle on a road car
   const sl = clamp((p.slip - 2.5) / 7, 0, 1) * (p.loose ? .3 : 1);
   set(A.sqG.gain, on ? sl * .12 : 0, .04); set(A.sqTG.gain, on ? sl * .03 : 0, .04); set(A.sqT.frequency, 760 + Math.sin(t * 9) * 30 + sl * 140);
   set(A.ruG.gain, on && p.loose ? clamp(p.speed / 30, 0, 1) * .26 : 0); set(A.ruF.frequency, 200 + p.speed * 6);
@@ -923,7 +923,7 @@ function soundUpdate(p){
   set(A.wnF.frequency, 300 + p.speed * 16); set(A.wnG.gain, on ? Math.pow(clamp(p.speed / 90, 0, 1), 2) * .1 : 0, .2);
   set(A.crG.gain, muted ? 0 : (p.crowd || 0) * .06, .5);
   // lifting off at high revs: pops and crackles
-  if (on && ENGINE_SOUND && A.lastGas && !p.gas && rpm > .55) for (let i=0;i<5;i++) burst(t + .04 + Math.random() * .5, .045, .05 + Math.random() * .06, 'bandpass', 700 + Math.random() * 1100, 1.3);
+  if (false && on && ENGINE_SOUND && A.lastGas && !p.gas && rpm > .55) for (let i=0;i<5;i++) burst(t + .04 + Math.random() * .5, .045, .05 + Math.random() * .06, 'bandpass', 700 + Math.random() * 1100, 1.3);
   A.lastGas = p.gas;
 }
 function burst(when, dur, vol, type, f, q, wet){ if (!A || muted) return; const s = AC.createBufferSource(); s.buffer = A.noise; const fl = A.F(type, f, q), g = AC.createGain();
@@ -938,7 +938,7 @@ function sfx(kind, k){
   else if (kind === 'beep') chime(k || 660, t, .4, .07, 'sine');
   else if (kind === 'go'){ chime(1318.5, t, .8, .08, 'sine'); chime(1975.5, t + .02, .8, .04, 'sine'); }
   else if (kind === 'finish'){ [523.3, 659.3, 784, 1046.5].forEach((f, i) => chime(f, t + i * .09, 1, .055, 'triangle')); cheer(); }
-  else if (kind === 'shift' && ENGINE_SOUND){ const g = A.shG.gain; g.cancelScheduledValues(t); g.setValueAtTime(1, t); g.linearRampToValueAtTime(.2, t + .022); g.linearRampToValueAtTime(1, t + .085); burst(t, .035, .04, 'highpass', 3200); }
+  else if (kind === 'shift' && ENGINE_SOUND){ const g = A.shG.gain; g.cancelScheduledValues(t); g.setValueAtTime(1, t); g.linearRampToValueAtTime(.45, t + .05); g.linearRampToValueAtTime(1, t + .185); burst(t, .035, .04, 'highpass', 3200); }
 }
 const crowdNear = (x, z) => { let m = 1e9; for (const s of STANDS) m = Math.min(m, Math.hypot(x - s[0], z - s[1])); return .18 + .82 * clamp(1 - m / 140, 0, 1); };
 function gearFor(speed){ let g = 1; while (g < 8 && speed > GEARS[g]) g++; return g; }
