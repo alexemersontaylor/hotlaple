@@ -40,6 +40,8 @@ canvas{display:block}
 .secs{display:flex;gap:4px;justify-content:center;margin-top:7px}
 .secs i{width:54px;height:6px;border-radius:3px;background:rgba(255,255,255,.3)}
 .secs i.p{background:#b84dff}.secs i.g{background:#2ee07a}.secs i.y{background:#ffcc00}
+.rival{display:none;margin-top:6px;pointer-events:auto;align-items:center;gap:8px;background:rgba(10,14,18,.72);border-radius:99px;padding:4px 6px 4px 12px;font:700 13px Rubik,system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rival.on{display:inline-flex}.rival i{font-style:normal;min-width:52px;text-align:right}.rival i.ahead{color:#7dffb0}.rival i.behind{color:#ff9d8f}.rival button{width:22px;height:22px;border:0;border-radius:50%;background:rgba(255,255,255,.18);color:#fff;font:700 12px system-ui;cursor:pointer}
 .bestl{display:block;margin-top:5px;font:700 12px Rubik,system-ui,-apple-system,sans-serif;opacity:.9;font-variant-numeric:tabular-nums}
 .delta{position:absolute;top:150px;left:50%;transform:translateX(-50%);font:700 18px Rubik,system-ui,-apple-system,sans-serif;padding:5px 14px;border-radius:99px;background:rgba(10,14,18,.8);color:#fff;opacity:0;transition:opacity .25s;white-space:nowrap;font-variant-numeric:tabular-nums}
 .delta.on{opacity:1}.delta.fast{color:#7dffb0}.delta.slow{color:#ffd36b}.delta.purple{color:#d9a6ff}
@@ -148,9 +150,11 @@ canvas{display:block}
 .board{border:2px solid #f0f3f5;border-radius:16px;overflow:hidden;margin-bottom:14px}
 .bhead{display:flex;justify-content:space-between;padding:10px 14px;background:#f0f3f5;font:700 13px Rubik,system-ui,-apple-system,sans-serif;color:#5a6a74}
 .board ol{list-style:none;padding:0;margin:0;max-height:300px;overflow-y:auto}
-.board li{display:grid;grid-template-columns:44px 1fr auto;gap:8px;padding:9px 14px;border-top:1px solid #f0f3f5;font-size:15px;font-variant-numeric:tabular-nums}
+.board li{display:grid;grid-template-columns:40px minmax(0,1fr) auto auto;align-items:center;gap:8px;padding:9px 14px;border-top:1px solid #f0f3f5;font-size:15px;font-variant-numeric:tabular-nums}
 .board li .n{color:#5a6a74;font-weight:700}.board li .t{font-weight:700}
 .board li.me{background:#fff8d6;box-shadow:inset 4px 0 0 var(--accent)}
+.board li>span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acts{display:flex;gap:5px}.rb{height:28px;padding:0 9px;border:0;border-radius:8px;background:#f0f3f5;color:var(--ink);font:700 12px Rubik,system-ui,-apple-system,sans-serif;cursor:pointer}.rb.y{background:var(--accent);color:var(--accentInk)}.rb:disabled{opacity:.5}
 .board li.gap{display:block;text-align:center;color:#9fb1ba;padding:4px}
 .board li.msg2{display:block;color:#5a6a74;font-size:14px;text-align:center;padding:18px 14px}
 .ad.banner{min-height:90px;border-radius:14px;background:#f0f3f5;display:grid;place-items:center;color:#7b8f99;font:500 12px Rubik,system-ui,-apple-system,sans-serif;margin-bottom:14px}
@@ -178,7 +182,7 @@ canvas{display:block}
   <canvas id="lines"></canvas>
   <canvas id="mini" width="280" height="280"></canvas>
   <div class="info" id="info"></div>
-  <div class="time"><b id="timer">0:00.000</b><div class="lapl"><span class="lap" id="lapN">LAP 1/3</span><span id="lapTime">0:00.000</span></div><div class="secs"><i id="sec0"></i><i id="sec1"></i><i id="sec2"></i></div><span class="bestl" id="bestLap"></span></div>
+  <div class="time"><b id="timer">0:00.000</b><div class="lapl"><span class="lap" id="lapN">LAP 1/3</span><span id="lapTime">0:00.000</span></div><div class="secs"><i id="sec0"></i><i id="sec1"></i><i id="sec2"></i></div><span class="bestl" id="bestLap"></span><span class="rival" id="rivalChip"></span></div>
   <div class="delta" id="delta"></div>
   <div class="msg" id="msg"></div>
   <div class="warn" id="warn">Wrong way!</div>
@@ -244,6 +248,7 @@ canvas{display:block}
   <button class="go" id="rpPlay">Play replay</button>
   <button class="go alt" id="rpRec">Play and save as video</button>
   <div id="rpDone"></div>
+  <button class="go" id="rpRival" style="display:none;margin-top:12px"></button>
   <button class="go alt" id="rpExit">Back to the game</button>
 </div></div>
 <div class="toast" id="toast"></div>
@@ -841,6 +846,7 @@ function sector(){
   else {
     const lap = S.t - S.lapStart; S.lapStart = S.t; S.laps.push(lap); S.secs.push(S.curSec); S.curSec = [];
     const pb = BEST.lap == null || lap < BEST.lap; if (pb) BEST.lap = lap;
+    if (RIVAL && LAPS === 1) setTimeout(() => say(lap < RIVAL.time ? `You beat ${RIVAL.name}!` : `${RIVAL.name} wins by ${(lap - RIVAL.time).toFixed(3)}`, 1500), 1600);
     const prevBest = BEST.time; flash(LAPS === 1 ? `Finish  ${fmt(lap)}` + (prevBest != null ? '  ' + (lap - prevBest < 0 ? '−' : '+') + Math.abs(lap - prevBest).toFixed(3) : '') : `Lap ${S.laps.length}  ${fmt(lap)}` + (pb ? '  fastest' : ''), pb ? 'purple' : 'slow');
     if (S.laps.length >= LAPS) finish();
     else { if (S.laps.length === LAPS - 1) setTimeout(() => S.phase === 'race' && say('Final lap!', 1200), 900); setTimeout(() => { if (S.phase === 'race') for (let j=0;j<3;j++) $('sec' + j).className = ''; }, 2500); }
@@ -1015,9 +1021,9 @@ async function lbSubmit(time){
 }
 async function lbFetch(){
   if (LB.mode === 'api'){ const r = await withTimeout(fetch(`${API_URL}/board?game=${GAME}&day=${SEEDKEY}&player=${encodeURIComponent(PLAYER)}&limit=100`), 8000); if (!r.ok) throw new Error('board ' + r.status); const j = await r.json();
-    return { top: (j.top || []).map(x => ({ name: String(x.name), time: +x.time, me: x.player === PLAYER })), total: +j.total || 0, rank: j.me ? +j.me.rank : null }; }
+    return { top: (j.top || []).map(x => ({ name: String(x.name), time: +x.time, me: x.player === PLAYER, pid: String(x.player) })), total: +j.total || 0, rank: j.me ? +j.me.rank : null }; }
   if (LB.mode === 'claude'){ const snap = await withTimeout(LB.db.collection('runs').where('day', '==', SEEDKEY).orderBy('time').limit(1000).get(), 8000);
-    const all = snap.docs.map(d => ({ name: String(d.data().name || 'Driver'), time: +d.data().time, me: d.id === LB.uid })), i = all.findIndex(x => x.me);
+    const all = snap.docs.map(d => ({ name: String(d.data().name || 'Driver'), time: +d.data().time, me: d.id === LB.uid, pid: d.id })), i = all.findIndex(x => x.me);
     return { top: all.slice(0, 100), total: all.length, rank: i >= 0 ? i + 1 : null, meRow: i >= 100 ? all[i] : null }; }
   return null;
 }
@@ -1037,7 +1043,11 @@ async function refreshBoard(){
   const list = $('eList'); list.innerHTML = '<li class="msg2">Loading rankings…</li>';
   let res = null, err = false; try { res = await lbFetch(); } catch(e){ err = true; }
   list.innerHTML = '';
-  const row = (n, x) => { const li = document.createElement('li'); if (x.me) li.className = 'me'; const a = document.createElement('span'); a.className = 'n'; a.textContent = '#' + n; const b = document.createElement('span'); b.textContent = x.me ? x.name + ' (you)' : x.name; const c = document.createElement('span'); c.className = 't'; c.textContent = fmt(x.time); li.append(a, b, c); return li; };
+  const row = (n, x) => { const li = document.createElement('li'); if (x.me) li.className = 'me'; const a = document.createElement('span'); a.className = 'n'; a.textContent = '#' + n; const b = document.createElement('span'); b.textContent = x.me ? x.name + ' (you)' : x.name; const c = document.createElement('span'); c.className = 't'; c.textContent = fmt(x.time); li.append(a, b, c);
+    const acts = document.createElement('span'); acts.className = 'acts';
+    if (x.pid && !x.me && LB.mode === 'api'){ const w = document.createElement('button'); w.className = 'rb'; w.textContent = 'Watch'; w.title = 'Watch ' + x.name + '\'s lap'; w.onclick = () => watchLap(x, w);
+      const g = document.createElement('button'); g.className = 'rb y'; g.textContent = RIVAL && RIVAL.pid === x.pid ? 'Racing' : 'Ghost'; g.title = 'Race against ' + x.name + '\'s ghost'; g.onclick = () => raceGhost(x, g); acts.append(w, g); }
+    li.append(acts); return li; };
   if (!res){ if (BEST.time != null) list.append(row('?', { name: NAME, time: BEST.time, me: true })); const li = document.createElement('li'); li.className = 'msg2'; li.textContent = err ? 'Couldn\'t reach the rankings. Your time is saved; try again in a moment.' : (window.claude && !API_URL ? 'Sign in to Claude to join the global rankings. Your best time is saved on this device.' : 'Global rankings switch on once the leaderboard server is connected.'); list.append(li); $('eRank').textContent = '#–'; $('eRankSub').textContent = 'Global rank'; $('eTotal').textContent = ''; LB.last = null; return; }
   if (!res.top.length){ const li = document.createElement('li'); li.className = 'msg2'; li.textContent = 'No times yet today. Be the first!'; list.append(li); }
   let pr = 0; res.top.forEach((x, i) => { pr = i > 0 && x.time === res.top[i-1].time ? pr : i + 1; list.append(row(pr, x)); });
@@ -1199,21 +1209,54 @@ async function openReplayList(){
 }
 $('rplBtn').onclick = openReplayList; $('closeRl').onclick = () => { $('rlO').classList.remove('on'); $('startO').classList.add('on'); };
 
-async function startReplayMode(){
+// how far round the lap a saved run is at every sample, plus its name tag
+function prepLap(r){
+  r.n = r.g.length / 4; r.prog = new Float32Array(r.n); let hint = GRID_I, p = -10/DS, last = GRID_I;
+  for (let i=0;i<r.n;i++){ const l = locate(r.g[i*4], r.g[i*4+1], hint); let d = l.fi - last; if (d > N/2) d -= N; if (d < -N/2) d += N; if (i) p += d; last = l.fi; hint = l.i; r.prog[i] = p; }
+  r.u = locate(r.g[(r.n-1)*4], r.g[(r.n-1)*4+1], hint).u; r.vEnd = r.n > 2 ? Math.hypot(r.g[(r.n-1)*4] - r.g[(r.n-2)*4], r.g[(r.n-1)*4+1] - r.g[(r.n-2)*4+1]) * 10 : 40;
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64; r.tagC = cv; r.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false, transparent: true })); r.tag.scale.set(4.4, 1.1, 1); r.tag.renderOrder = 5; scene.add(r.tag); r.tagTxt = ''; r.pos = { x: 0, y: 0, z: 0, h: 0, sp: 0, prog: 0 };
+  return r;
+}
+function timeAtProg(r, p){ let lo = 0, hi = r.n - 1; if (p <= r.prog[0]) return 0; if (p >= r.prog[hi]) return r.time; while (hi - lo > 1){ const m = (lo + hi) >> 1; if (r.prog[m] < p) lo = m; else hi = m; } return (lo + (p - r.prog[lo]) / Math.max(1e-6, r.prog[hi] - r.prog[lo])) / 10; }
+function drawTag(r, txt){ if (txt === r.tagTxt) return; r.tagTxt = txt; const x = r.tagC.getContext('2d'); x.clearRect(0, 0, 256, 64); x.fillStyle = 'rgba(10,14,18,.8)'; x.fillRect(0, 10, 256, 44); x.fillStyle = '#' + ((LIVERIES[r.liv] || LIVERIES[0])[0]).toString(16).padStart(6, '0'); x.fillRect(0, 10, 10, 44); x.fillStyle = '#fff'; x.font = '700 26px Rubik, Arial'; x.textBaseline = 'middle'; x.fillText(txt.toUpperCase(), 20, 33); r.tag.material.map.needsUpdate = true; }
+
+/* ================= other drivers' laps from the leaderboard: watch them, or race their ghost ================= */
+async function fetchLap(pid){
+  if (LB.mode === 'api'){ const r = await withTimeout(fetch(`${API_URL}/lap?game=${GAME}&day=${encodeURIComponent(SEEDKEY)}&player=${encodeURIComponent(pid)}`), 8000); if (!r.ok) return null; const v = await r.json(); return v && v.g ? v : null; }
+  if (LB.mode === 'claude'){ const d = await withTimeout(LB.db.collection('ghosts/' + pid + '/days').doc(DAYID).get(), 8000); return d.exists ? d.data() : null; }
+  return null;
+}
+const lapRun = (v, pid) => ({ pid, name: String(v.name || 'Driver').slice(0, 16), time: +v.time, liv: v.liv | 0, g: unpackGhost(v.g), gs: v.g, sec: v.sec || [] });
+async function getLap(x, btn){ const old = btn.textContent; btn.disabled = true; btn.textContent = '…'; let v = null; try { v = await fetchLap(x.pid); } catch(e){} btn.disabled = false; btn.textContent = old;
+  if (!v){ toast(`${x.name}'s lap wasn't saved`); return null; } return lapRun(v, x.pid); }
+let RIVAL = null;
+function setRival(run, quiet){
+  if (RIVAL){ scene.remove(RIVAL.car); scene.remove(RIVAL.tag); }
+  RIVAL = null; $('rivalChip').classList.remove('on'); if (!run){ store.set('gl:rival:' + SEEDKEY, null); return; }
+  const L2 = LIVERIES[run.liv] || LIVERIES[0]; prepLap(run); run.car = makeF1(L2[0], L2[1], true); run.car.visible = false; run.tag.visible = false; scene.add(run.car); drawTag(run, run.name);
+  RIVAL = run; store.set('gl:rival:' + SEEDKEY, { pid: run.pid, name: run.name, time: run.time, liv: run.liv, g: run.gs, sec: run.sec });
+  const chip = $('rivalChip'); chip.innerHTML = ''; const n = document.createElement('span'); n.textContent = 'vs ' + run.name; const d = document.createElement('i'); d.id = 'rivalGap'; d.textContent = fmt(run.time);
+  const x = document.createElement('button'); x.textContent = '✕'; x.title = 'Stop racing this ghost'; x.onclick = () => { setRival(null); toast('Ghost removed'); }; chip.append(n, d, x); chip.classList.add('on');
+  if (!quiet) toast(`Racing ${run.name}'s ghost · ${fmt(run.time)}`);
+}
+async function raceGhost(x, btn){ const run = await getLap(x, btn); if (!run) return; setRival(run); $('endO').classList.remove('on'); if (S.phase !== 'race' && S.phase !== 'count') $('startO').classList.add('on'); }
+async function watchLap(x, btn){ const run = await getLap(x, btn); if (!run) return; RPL.watch = run; startReplayMode({ total: 1, runs: [run] }); playReplay(false); }
+{ const sv = store.get('gl:rival:' + SEEDKEY, null); if (sv && sv.g && !REPLAY){ try { setRival(lapRun(sv, sv.pid), true); } catch(e){} } }
+
+async function startReplayMode(pre){
   RPL.on = true; for (const o of document.querySelectorAll('.overlay')) o.classList.remove('on');
   $('hud').style.display = 'none'; for (const p of document.querySelectorAll('.pad')) p.style.display = 'none'; $('steerArea').style.display = 'none'; car.visible = false;
+  if (RIVAL){ RIVAL.car.visible = false; RIVAL.tag.visible = false; } ghostCar.visible = false;
   $('rpO').classList.add('on'); $('rpSub').textContent = `${V.gp} · ${dayLabel(KEY)} · loading every lap…`; $('rpPlay').disabled = $('rpRec').disabled = true;
-  let data = { total: 0, runs: [] }; try { data = await replayRuns(DAYID, MOBILE ? 16 : 30); } catch(e){}
+  let data = pre || { total: 0, runs: [] }; if (!pre){ try { data = await replayRuns(DAYID, MOBILE ? 16 : 30); } catch(e){} }
   RPL.total = data.total; RPL.runs = data.runs.filter(r => r.g.length >= 16).sort((a, b) => a.time - b.time);
   if (!RPL.runs.length){ $('rpSub').textContent = `${V.gp} · ${dayLabel(KEY)} · no saved laps for this day yet.`; return; }
   // each run: its car, a name tag, and how far round the lap it is at every sample
   RPL.runs.forEach((r, k) => { const L2 = LIVERIES[r.liv] || LIVERIES[0]; r.car = makeF1(L2[0], L2[1], false); r.car.traverse(m => { if (m.isMesh){ m.castShadow = k < 3; m.material = m.material.clone(); m.material.transparent = true; } }); scene.add(r.car);
-    r.n = r.g.length / 4; r.prog = new Float32Array(r.n); let hint = GRID_I, p = -10/DS, last = GRID_I;
-    for (let i=0;i<r.n;i++){ const l = locate(r.g[i*4], r.g[i*4+1], hint); let d = l.fi - last; if (d > N/2) d -= N; if (d < -N/2) d += N; if (i) p += d; last = l.fi; hint = l.i; r.prog[i] = p; }
-    r.u = locate(r.g[(r.n-1)*4], r.g[(r.n-1)*4+1], hint).u; r.vEnd = r.n > 2 ? Math.hypot(r.g[(r.n-1)*4] - r.g[(r.n-2)*4], r.g[(r.n-1)*4+1] - r.g[(r.n-2)*4+1]) * 10 : 40;
-    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64; r.tagC = cv; r.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false, transparent: true })); r.tag.scale.set(4.4, 1.1, 1); r.tag.renderOrder = 5; scene.add(r.tag); r.tagTxt = ''; r.pos = { x: 0, y: 0, z: 0, h: 0, sp: 0, prog: 0 }; });
+    prepLap(r); });
   RPL.ref = RPL.runs[0]; RPL.end = Math.min(RPL.runs[RPL.runs.length - 1].time, RPL.ref.time + 22) + 2.5;
-  $('rpSub').textContent = `${V.gp} · ${dayLabel(KEY)} · ${RPL.total} driver${RPL.total === 1 ? '' : 's'}${RPL.runs.length < RPL.total ? ` · showing the top ${RPL.runs.length}` : ''}`;
+  $('rpSub').textContent = RPL.watch ? `${RPL.watch.name} · ${fmt(RPL.watch.time)} · ${V.gp}` : `${V.gp} · ${dayLabel(KEY)} · ${RPL.total} driver${RPL.total === 1 ? '' : 's'}${RPL.runs.length < RPL.total ? ` · showing the top ${RPL.runs.length}` : ''}`;
+  if (RPL.watch){ $('rpO').querySelector('.logo').innerHTML = 'Lap<i>replay</i>'; const b = $('rpRival'); b.style.display = 'block'; b.textContent = `Race ${RPL.watch.name}'s ghost`; b.onclick = () => { setRival(RPL.watch, true); location.reload(); }; }
   $('rpPlay').disabled = $('rpRec').disabled = false;
 }
 function ghostAt(r, t){
@@ -1295,7 +1338,7 @@ function drawBroadcast(t, ord){
   if (RPL.cut > 0){ bctx.fillStyle = `rgba(0,0,0,${RPL.cut / .18 * .7})`; bctx.fillRect(0, 0, w, h); }
   const resT = t - RPL.end;
   if (t < -3.4){ const a = clamp(Math.min(t + 8.4, -3.4 - t) / .6, 0, 1); bctx.globalAlpha = a; bctx.textAlign = 'center'; bctx.fillStyle = 'rgba(10,14,18,.55)'; bctx.fillRect(0, h * .36, w, h * .26);
-    bctx.fillStyle = '#ffcc00'; bctx.font = F2('italic 900', 58); bctx.fillText('HOTLAPLE DAILY REPLAY', w/2, h * .36 + 70 * sc); bctx.fillStyle = '#fff'; bctx.font = F2('700', 24);
+    bctx.fillStyle = '#ffcc00'; bctx.font = F2('italic 900', 58); bctx.fillText(RPL.watch ? RPL.watch.name.toUpperCase() + ' · ' + fmt(RPL.watch.time) : 'HOTLAPLE DAILY REPLAY', w/2, h * .36 + 70 * sc); bctx.fillStyle = '#fff'; bctx.font = F2('700', 24);
     bctx.fillText(`#${NUM} · ${V.gp} · ${dayLabel(KEY)}`, w/2, h * .36 + 110 * sc); bctx.font = F2('500', 18); bctx.fillText(`${RPL.total} driver${RPL.total === 1 ? '' : 's'} · ${(LEN/1000).toFixed(2)}km · ${TRK.style.name}`, w/2, h * .36 + 140 * sc); bctx.globalAlpha = 1; return; }
   if (t < 0){ const lit = t < -.6 ? clamp(Math.floor((t + 3.4) / .5) + 1, 0, 5) : -1; bctx.fillStyle = '#111'; rr2(w/2 - 150*sc, h * .2, 300*sc, 66*sc, 16*sc); bctx.fill();
     for (let k=0;k<5;k++){ bctx.fillStyle = lit < 0 ? '#2aff6a' : k < lit ? '#ff2a2a' : '#333'; bctx.beginPath(); bctx.arc(w/2 + (k - 2) * 56 * sc, h * .2 + 33 * sc, 20 * sc, 0, 7); bctx.fill(); } }
@@ -1359,6 +1402,7 @@ const mapBg = document.createElement('canvas'); mapBg.width = mapBg.height = 280
   const [sx, sy] = mapPt(PX[0], PZ[0]); x.fillStyle = '#121a20'; x.strokeStyle = '#fff'; x.lineWidth = 3; x.fillRect(sx - 7, sy - 7, 14, 14); x.strokeRect(sx - 7, sy - 7, 14, 14); }
 function drawMini(){
   mctx.clearRect(0, 0, 280, 280); mctx.drawImage(mapBg, 0, 0);
+  if (RIVAL && RIVAL.car.visible){ const [rx, ry] = mapPt(RIVAL.car.position.x, RIVAL.car.position.z); mctx.fillStyle = '#' + ((LIVERIES[RIVAL.liv] || LIVERIES[0])[0]).toString(16).padStart(6, '0'); mctx.globalAlpha = .85; mctx.beginPath(); mctx.arc(rx, ry, 8, 0, 7); mctx.fill(); mctx.globalAlpha = 1; }
   if (ghostCar.visible){ const [gx, gy] = mapPt(ghostCar.position.x, ghostCar.position.z); mctx.fillStyle = 'rgba(255,255,255,.9)'; mctx.beginPath(); mctx.arc(gx, gy, 8, 0, 7); mctx.fill(); }
   const [cx, cy] = mapPt(S.x, S.z); mctx.fillStyle = '#' + LIVERIES[liv][0].toString(16).padStart(6, '0'); mctx.strokeStyle = '#fff'; mctx.lineWidth = 3; mctx.beginPath(); mctx.arc(cx, cy, 10, 0, 7); mctx.fill(); mctx.stroke();
 }
@@ -1407,6 +1451,13 @@ function frame(now){
     if (S.phase === 'race' && speed > 60 && Math.random() < .35){ for (let k=0;k<3;k++) emit(S.x - fx*2.3 + (Math.random()-.5)*.8, S.y + .06, S.z - fz*2.3, -S.vx*.2 + (Math.random()-.5)*3, 1 + Math.random()*2, -S.vz*.2 + (Math.random()-.5)*3, .05, .35, 14, 0xffc040, 1, .95); }
   }
   for (const p of parts_){ if (p.life <= 0) continue; p.life -= dt; const k = p.life / p.max; p.vy -= p.g * dt; p.m.position.x += p.vx*dt; p.m.position.y += p.vy*dt; p.m.position.z += p.vz*dt; p.m.scale.setScalar(p.s * (1 + (p.grow - 1) * (1 - k))); p.m.material.opacity = k * p.op; if (p.life <= 0) p.m.visible = false; }
+  // rival ghost from the leaderboard
+  if (RIVAL){ const live = S.phase === 'race' || S.phase === 'done' || S.phase === 'count'; RIVAL.car.visible = RIVAL.tag.visible = live;
+    if (live){ const p = ghostAt(RIVAL, S.phase === 'count' ? 0 : S.t); RIVAL.car.position.set(p.x, p.y, p.z); RIVAL.car.rotation.set(0, p.h, 0); RIVAL.car.userData.wheels.forEach(w => w.rotation.x += p.sp * dt / .35);
+      RIVAL.tag.position.set(p.x, p.y + 2.3, p.z); const cd = camera.position.distanceTo(RIVAL.car.position); RIVAL.tag.visible = cd > 9; RIVAL.tag.scale.set(clamp(cd * .06, 2, 4.4), clamp(cd * .06, 2, 4.4) / 4, 1); }
+    const gap = $('rivalGap'); if (gap){ if (S.phase === 'race' && S.prog > 0){ const d = S.t - timeAtProg(RIVAL, S.prog); gap.textContent = (d < 0 ? '−' : '+') + Math.abs(d).toFixed(2); gap.className = d < 0 ? 'ahead' : 'behind'; }
+      else if (S.phase === 'done' && S.laps.length){ const d = S.laps[0] - RIVAL.time; gap.textContent = (d < 0 ? '−' : '+') + Math.abs(d).toFixed(3); gap.className = d < 0 ? 'ahead' : 'behind'; }
+      else { gap.textContent = fmt(RIVAL.time); gap.className = ''; } } }
   // ghost
   const gh = BEST.ghost;
   if (ghostOn && gh && gh.length >= 8 && (S.phase === 'race' || S.phase === 'done')){ const n = gh.length/4, f2 = Math.min(n - 1, S.t*30), i0 = Math.floor(f2), i1 = Math.min(n-1, i0+1), a = f2 - i0;
