@@ -5,7 +5,7 @@ import { aboutPage, privacyPage, termsPage } from './pages.js';
 // slots: the ad unit IDs from AdSense > Ads > By ad unit (each a number like '1234567890'); empty = that spot stays blank
 // contact: the email shown on the About / Privacy pages
 const SITE = {
-  adsenseClient: '',
+  adsenseClient: 'ca-pub-9362722922688516',
   slots: { left: '', right: '', top: '', bottom: '' },
   contact: '',
 };
