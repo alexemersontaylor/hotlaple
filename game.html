@@ -67,6 +67,8 @@ canvas{display:block}
 .pad{position:absolute;bottom:18px;display:none;gap:10px;pointer-events:auto}
 .steer-area{position:absolute;left:0;bottom:0;width:50%;height:58%;display:none;touch-action:none;-webkit-touch-callout:none}
 @media (pointer:coarse){.steer-area{display:block}}
+body.vert .gad{display:none!important}
+body.vert #stage{--vw:min(100vw,calc(100vh * 9 / 16));top:0!important;bottom:0;left:calc((100vw - var(--vw)) / 2)!important;right:auto!important;width:var(--vw)}
 .rpback{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));left:calc(12px + env(safe-area-inset-left));z-index:3;display:none;align-items:center;gap:6px;height:44px;padding:0 16px 0 10px;border:0;border-radius:14px;background:rgba(12,16,20,.7);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);color:#fff;font:700 15px Rubik,system-ui,-apple-system,sans-serif;cursor:pointer}
 .rpback svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}.rpback.on{display:flex}
 .pad.r{gap:12px;align-items:flex-end}
@@ -1327,14 +1329,22 @@ function playReplay(record){
   audioInit(); $('rpO').classList.remove('on'); $('bc').style.display = 'block'; $('rpBack').classList.toggle('on', !!RPL.watch); RPL.inp = { gas: 0, brake: 0, steer: 0, lastSp: null, lastH: null };
   Object.assign(RPL, { t: RPL.watch ? -3.6 : -8.4, shotN: 0, shot: null, cut: 0, rec: null, chunks: [], done: false, look: new THREE.Vector3(CX, 0, CZ), camP: new THREE.Vector3(), lit: -1 });
   if (record){ try {
-      const w = Math.min(1280, stageW()), h = Math.round(w * stageH() / stageW()), comp = document.createElement('canvas'); comp.width = w & ~1; comp.height = h & ~1; RPL.comp = comp;
+      // saved videos are vertical 9:16 (1080x1920) for TikTok, Reels and Shorts
+      vertical(true); const comp = document.createElement('canvas'); comp.width = 1080; comp.height = 1920; RPL.comp = comp;
       const stream = comp.captureStream(30); if (A && A.rec) for (const tr of A.rec.stream.getAudioTracks()) stream.addTrack(tr);
       const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'], mt = types.find(x => window.MediaRecorder && MediaRecorder.isTypeSupported(x)) || '';
       RPL.rec = new MediaRecorder(stream, mt ? { mimeType: mt, videoBitsPerSecond: 8e6 } : {}); RPL.mime = RPL.rec.mimeType || mt || 'video/webm';
       RPL.rec.ondataavailable = e => e.data && e.data.size && RPL.chunks.push(e.data); RPL.rec.onstop = replaySaved; RPL.rec.start(500);
     } catch(e){ RPL.rec = null; toast('This browser can\'t record video, playing without saving'); } }
 }
+function vertical(on){
+  if (document.body.classList.contains('vert') === on) return;
+  document.body.classList.toggle('vert', on);
+  camera.aspect = stageW()/stageH(); camera.updateProjectionMatrix();
+  renderer.setPixelRatio(on ? clamp(1080 / stageW(), 1, 2.5) : PR); renderer.setSize(stageW(), stageH());
+}
 function endReplay(){
+  vertical(false);
   RPL.done = true; $('bc').style.display = 'none'; $('rpBack').classList.remove('on'); $('rpO').classList.add('on'); $('rpPlay').textContent = 'Watch again';
   if (RPL.rec && RPL.rec.state !== 'inactive') RPL.rec.stop(); else $('rpDone').textContent = '';
 }
@@ -1349,7 +1359,7 @@ function replaySaved(){
   try { const file = new File([blob], name, { type: RPL.mime }); if (navigator.canShare && navigator.canShare({ files: [file] })){ const sh = document.createElement('button'); sh.className = 'go alt'; sh.textContent = 'Share or save to Photos'; sh.onclick = () => navigator.share({ files: [file], title: 'HotLaple daily replay' }).catch(() => {}); box.append(sh); } } catch(e){}
 }
 function exitWatch(toRival){
-  const w = RPL.watch; if (RPL.rec && RPL.rec.state !== 'inactive'){ try { RPL.rec.onstop = null; RPL.rec.stop(); } catch(e){} }
+  vertical(false); const w = RPL.watch; if (RPL.rec && RPL.rec.state !== 'inactive'){ try { RPL.rec.onstop = null; RPL.rec.stop(); } catch(e){} }
   for (const r of RPL.runs || []){ scene.remove(r.car); scene.remove(r.tag); }
   Object.assign(RPL, { on: false, done: true, t: null, runs: [], watch: null, comp: null, shot: null, yaw: null });
   $('bc').style.display = 'none'; $('rpBack').classList.remove('on'); $('rpO').classList.remove('on'); $('rpRival').style.display = 'none'; $('rpDone').innerHTML = ''; $('rpPlay').textContent = 'Play replay';
@@ -1399,13 +1409,15 @@ const BC = $('bc'), bctx = BC.getContext('2d');
 const hex = c => '#' + c.toString(16).padStart(6, '0');
 function rr2(x, y, w, h, r){ bctx.beginPath(); bctx.moveTo(x + r, y); bctx.arcTo(x + w, y, x + w, y + h, r); bctx.arcTo(x + w, y + h, x, y + h, r); bctx.arcTo(x, y + h, x, y, r); bctx.arcTo(x, y, x + w, y, r); bctx.closePath(); }
 function drawBroadcast(t, ord){
-  const w = BC.clientWidth, h = BC.clientHeight; if (BC.width !== w || BC.height !== h){ BC.width = w; BC.height = h; }
-  bctx.clearRect(0, 0, w, h); const sc = clamp(Math.min(w / 1100, h / 620), .55, 1.4), F2 = (wt, px) => `${wt} ${Math.round(px * sc)}px Rubik, Arial`;
+  const w = BC.clientWidth, h = BC.clientHeight, k = RPL.comp ? RPL.comp.width / w : Math.min(devicePixelRatio || 1, 2), bw0 = Math.round(w * k), bh0 = Math.round(h * k);
+  if (BC.width !== bw0 || BC.height !== bh0){ BC.width = bw0; BC.height = bh0; } bctx.setTransform(k, 0, 0, k, 0, 0);
+  bctx.clearRect(0, 0, w, h); const tall = h > w * 1.2, sc = tall ? clamp(w / 560, .6, 1.6) : clamp(Math.min(w / 1100, h / 620), .55, 1.4), F2 = (wt, px) => `${wt} ${Math.round(px * sc)}px Rubik, Arial`;
+  const fitText = (txt, x, y, wt, px) => { let f = px; bctx.font = F2(wt, f); while (f > 8 && bctx.measureText(txt).width > w * .9){ f -= 2; bctx.font = F2(wt, f); } bctx.fillText(txt, x, y); };
   if (RPL.cut > 0){ bctx.fillStyle = `rgba(0,0,0,${RPL.cut / .18 * .7})`; bctx.fillRect(0, 0, w, h); }
   const resT = t - RPL.end;
-  if (t < -3.4){ const a = clamp(Math.min(t + 8.4, -3.4 - t) / .6, 0, 1); bctx.globalAlpha = a; bctx.textAlign = 'center'; bctx.fillStyle = 'rgba(10,14,18,.55)'; bctx.fillRect(0, h * .36, w, h * .26);
-    bctx.fillStyle = '#ffcc00'; bctx.font = F2('italic 900', 58); bctx.fillText(RPL.watch ? RPL.watch.name.toUpperCase() + ' · ' + fmt(RPL.watch.time) : 'HOTLAPLE DAILY REPLAY', w/2, h * .36 + 70 * sc); bctx.fillStyle = '#fff'; bctx.font = F2('700', 24);
-    bctx.fillText(`#${NUM} · ${V.gp} · ${dayLabel(KEY)}`, w/2, h * .36 + 110 * sc); bctx.font = F2('500', 18); bctx.fillText(`${RPL.total} driver${RPL.total === 1 ? '' : 's'} · ${(LEN/1000).toFixed(2)}km · ${TRK.style.name}`, w/2, h * .36 + 140 * sc); bctx.globalAlpha = 1; return; }
+  if (t < -3.4){ const a = clamp(Math.min(t + 8.4, -3.4 - t) / .6, 0, 1); bctx.globalAlpha = a; bctx.textAlign = 'center'; bctx.fillStyle = 'rgba(10,14,18,.55)'; bctx.fillRect(0, h * .36, w, 170 * sc);
+    bctx.fillStyle = '#ffcc00'; fitText(RPL.watch ? RPL.watch.name.toUpperCase() + ' · ' + fmt(RPL.watch.time) : 'HOTLAPLE DAILY REPLAY', w/2, h * .36 + 70 * sc, 'italic 900', 58); bctx.fillStyle = '#fff';
+    fitText(`#${NUM} · ${V.gp} · ${dayLabel(KEY)}`, w/2, h * .36 + 110 * sc, '700', 24); bctx.font = F2('500', 18); bctx.fillText(`${RPL.total} driver${RPL.total === 1 ? '' : 's'} · ${(LEN/1000).toFixed(2)}km · ${TRK.style.name}`, w/2, h * .36 + 140 * sc); bctx.globalAlpha = 1; return; }
   if (t < 0){ const lit = t < -.6 ? clamp(Math.floor((t + 3.4) / .5) + 1, 0, 5) : -1; bctx.fillStyle = '#111'; rr2(w/2 - 150*sc, h * .2, 300*sc, 66*sc, 16*sc); bctx.fill();
     for (let k=0;k<5;k++){ bctx.fillStyle = lit < 0 ? '#2aff6a' : k < lit ? '#ff2a2a' : '#333'; bctx.beginPath(); bctx.arc(w/2 + (k - 2) * 56 * sc, h * .2 + 33 * sc, 20 * sc, 0, 7); bctx.fill(); } }
   if (RPL.watch){ const r = RPL.watch, I = RPL.inp, p = r.pos;
@@ -1508,7 +1520,7 @@ function drawLines(speed, dt){
 resetRace();
 const look = new THREE.Vector3(), tmpV = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), flipY = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), Math.PI), TCAM = new THREE.Vector3(0, 1.22, -.35);
 let last = performance.now(), acc = 0, fxT = 0, camYaw = S.h, camY = S.y + 2, menuT = 0;
-function baseFov(v){ const a = camera.aspect; if (a >= 1.25) return v; const h = 2 * Math.atan(Math.tan(v * Math.PI / 360) * 1.25); return Math.min(86, 2 * Math.atan(Math.tan(h / 2) / a) * 180 / Math.PI); }
+function baseFov(v){ const a = camera.aspect, keep = document.body.classList.contains('vert') ? .8 : 1.25; if (a >= keep) return v; const h = 2 * Math.atan(Math.tan(v * Math.PI / 360) * keep); return Math.min(86, 2 * Math.atan(Math.tan(h / 2) / a) * 180 / Math.PI); }
 let prT = 0, prN = 0, PR = renderer.getPixelRatio();
 function frame(now){
   const raw = (now - last) / 1000, dt = Math.min(.05, raw); last = now;
