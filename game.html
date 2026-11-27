@@ -65,6 +65,8 @@ canvas{display:block}
 .pad{position:absolute;bottom:18px;display:none;gap:10px;pointer-events:auto}
 .steer-area{position:absolute;left:0;bottom:0;width:50%;height:58%;display:none;touch-action:none;-webkit-touch-callout:none}
 @media (pointer:coarse){.steer-area{display:block}}
+.rpback{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));left:calc(12px + env(safe-area-inset-left));z-index:3;display:none;align-items:center;gap:6px;height:44px;padding:0 16px 0 10px;border:0;border-radius:14px;background:rgba(12,16,20,.7);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);color:#fff;font:700 15px Rubik,system-ui,-apple-system,sans-serif;cursor:pointer}
+.rpback svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}.rpback.on{display:flex}
 .pad.r{gap:12px;align-items:flex-end}
 .pedal{position:relative;border:0;padding:0;border-radius:16px;background:rgba(12,16,20,.55);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.15),0 6px 18px rgba(0,0,0,.18);color:rgba(255,255,255,.82);touch-action:none;overflow:hidden;transition:transform .08s,background .08s,box-shadow .08s}
 .pedal i{position:absolute;left:12px;right:12px;top:12px;bottom:30px;border-radius:9px;background:repeating-linear-gradient(0deg,rgba(255,255,255,.17) 0 3px,transparent 3px 10px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
@@ -178,6 +180,7 @@ canvas{display:block}
 <div class="gad top" data-ad="top"><i>Advertisement</i></div>
 <div id="stage">
 <canvas id="bc" style="position:absolute;inset:0;width:100%;height:100%;display:none;pointer-events:none"></canvas>
+<button class="rpback" id="rpBack" aria-label="Back to the leaderboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>Leaderboard</span></button>
 <div id="hud">
   <canvas id="lines"></canvas>
   <canvas id="mini" width="280" height="280"></canvas>
@@ -1256,7 +1259,7 @@ async function startReplayMode(pre){
     prepLap(r); });
   RPL.ref = RPL.runs[0]; RPL.end = Math.min(RPL.runs[RPL.runs.length - 1].time, RPL.ref.time + 22) + 2.5;
   $('rpSub').textContent = RPL.watch ? `${RPL.watch.name} · ${fmt(RPL.watch.time)} · ${V.gp}` : `${V.gp} · ${dayLabel(KEY)} · ${RPL.total} driver${RPL.total === 1 ? '' : 's'}${RPL.runs.length < RPL.total ? ` · showing the top ${RPL.runs.length}` : ''}`;
-  if (RPL.watch){ $('rpO').querySelector('.logo').innerHTML = 'Lap<i>replay</i>'; const b = $('rpRival'); b.style.display = 'block'; b.textContent = `Race ${RPL.watch.name}'s ghost`; b.onclick = () => { setRival(RPL.watch, true); location.reload(); }; }
+  if (RPL.watch){ $('rpO').querySelector('.logo').innerHTML = 'Lap<i>replay</i>'; const b = $('rpRival'); b.style.display = 'block'; b.textContent = `Race ${RPL.watch.name}'s ghost`; b.onclick = () => exitWatch(true); $('rpExit').textContent = 'Back to the leaderboard'; }
   $('rpPlay').disabled = $('rpRec').disabled = false;
 }
 function ghostAt(r, t){
@@ -1270,8 +1273,8 @@ function ghostAt(r, t){
 }
 function refTimeAt(p){ const r = RPL.ref; let lo = 0, hi = r.n - 1; if (p <= r.prog[0]) return 0; if (p >= r.prog[hi]) return r.time; while (hi - lo > 1){ const m = (lo + hi) >> 1; if (r.prog[m] < p) lo = m; else hi = m; } return (lo + (p - r.prog[lo]) / Math.max(1e-6, r.prog[hi] - r.prog[lo])) / 10; }
 function playReplay(record){
-  audioInit(); $('rpO').classList.remove('on'); $('bc').style.display = 'block';
-  Object.assign(RPL, { t: -8.4, shotN: 0, shot: null, cut: 0, rec: null, chunks: [], done: false, look: new THREE.Vector3(CX, 0, CZ), camP: new THREE.Vector3(), lit: -1 });
+  audioInit(); $('rpO').classList.remove('on'); $('bc').style.display = 'block'; $('rpBack').classList.toggle('on', !!RPL.watch); RPL.inp = { gas: 0, brake: 0, steer: 0, lastSp: null, lastH: null };
+  Object.assign(RPL, { t: RPL.watch ? -3.6 : -8.4, shotN: 0, shot: null, cut: 0, rec: null, chunks: [], done: false, look: new THREE.Vector3(CX, 0, CZ), camP: new THREE.Vector3(), lit: -1 });
   if (record){ try {
       const w = Math.min(1280, stageW()), h = Math.round(w * stageH() / stageW()), comp = document.createElement('canvas'); comp.width = w & ~1; comp.height = h & ~1; RPL.comp = comp;
       const stream = comp.captureStream(30); if (A && A.rec) for (const tr of A.rec.stream.getAudioTracks()) stream.addTrack(tr);
@@ -1281,7 +1284,7 @@ function playReplay(record){
     } catch(e){ RPL.rec = null; toast('This browser can\'t record video, playing without saving'); } }
 }
 function endReplay(){
-  RPL.done = true; $('bc').style.display = 'none'; $('rpO').classList.add('on'); $('rpPlay').textContent = 'Watch again';
+  RPL.done = true; $('bc').style.display = 'none'; $('rpBack').classList.remove('on'); $('rpO').classList.add('on'); $('rpPlay').textContent = 'Watch again';
   if (RPL.rec && RPL.rec.state !== 'inactive') RPL.rec.stop(); else $('rpDone').textContent = '';
 }
 function replaySaved(){
@@ -1294,7 +1297,17 @@ function replaySaved(){
     else { const a = document.createElement('a'); a.href = url; a.download = name; a.className = 'go'; a.textContent = label; a.style.cssText = 'display:grid;place-items:center;text-decoration:none;margin-top:12px'; box.prepend(a); } })();
   try { const file = new File([blob], name, { type: RPL.mime }); if (navigator.canShare && navigator.canShare({ files: [file] })){ const sh = document.createElement('button'); sh.className = 'go alt'; sh.textContent = 'Share or save to Photos'; sh.onclick = () => navigator.share({ files: [file], title: 'HotLaple daily replay' }).catch(() => {}); box.append(sh); } } catch(e){}
 }
-$('rpPlay').onclick = () => playReplay(false); $('rpRec').onclick = () => playReplay(true); $('rpExit').onclick = () => location.reload();
+function exitWatch(toRival){
+  const w = RPL.watch; if (RPL.rec && RPL.rec.state !== 'inactive'){ try { RPL.rec.onstop = null; RPL.rec.stop(); } catch(e){} }
+  for (const r of RPL.runs || []){ scene.remove(r.car); scene.remove(r.tag); }
+  Object.assign(RPL, { on: false, done: true, t: null, runs: [], watch: null, comp: null, shot: null, yaw: null });
+  $('bc').style.display = 'none'; $('rpBack').classList.remove('on'); $('rpO').classList.remove('on'); $('rpRival').style.display = 'none'; $('rpDone').innerHTML = ''; $('rpPlay').textContent = 'Play replay';
+  $('rpO').querySelector('.logo').innerHTML = 'Daily<i>replay</i>'; $('rpExit').textContent = 'Back to the game'; $('hud').style.display = ''; for (const p of document.querySelectorAll('.pad')) p.style.display = ''; $('steerArea').style.display = ''; car.visible = true; GLIGHTS.forEach(m => m.color.setHex(0x2a0a0a));
+  if (A) A.master.gain.setTargetAtTime(muted ? 0 : .9, AC.currentTime, .1);
+  if (toRival && w){ setRival({ pid: w.pid, name: w.name, time: w.time, liv: w.liv, g: w.g, gs: w.gs, sec: w.sec }); $('startO').classList.add('on'); } else openRank(false);
+}
+$('rpBack').onclick = () => exitWatch();
+$('rpPlay').onclick = () => playReplay(false); $('rpRec').onclick = () => playReplay(true); $('rpExit').onclick = () => RPL.watch ? exitWatch() : location.reload();
 
 // the director: a new shot every few seconds, always on the action
 const SHOT_SEQ = ['heli', 'trackside', 'chase', 'side', 'trackside', 'tcam', 'pack', 'chase', 'trackside', 'side', 'heli', 'trackside'];
@@ -1311,7 +1324,9 @@ function pickShot(t, ord){
 }
 function placeCam(t, dt, ord){
   const sh = RPL.shot, f = sh ? sh.focus.pos : null, cam = camera; let fov = 55;
-  if (t < -3.4){ // opening: a slow helicopter orbit of the circuit
+  if (RPL.watch){ const f2 = RPL.watch.pos, fx2 = Math.sin(f2.h), fz2 = Math.cos(f2.h); RPL.yaw = RPL.yaw == null ? f2.h : RPL.yaw + wrapA(f2.h - RPL.yaw) * Math.min(1, dt * 5);
+    const d = 6.4 + clamp(f2.sp, 0, 90) * .012; cam.position.set(f2.x - Math.sin(RPL.yaw) * d, f2.y + 1.85, f2.z - Math.cos(RPL.yaw) * d); RPL.look.set(f2.x + fx2 * 5, f2.y + .9, f2.z + fz2 * 5); cam.lookAt(RPL.look); fov = 60 + clamp(f2.sp - 20, 0, 70) * .16; }
+  else if (t < -3.4){ // opening: a slow helicopter orbit of the circuit
     const a = (t + 8.4) * .09 + 1.2, r = RAD * .62; cam.position.set(CX + Math.cos(a) * r, MINH + 170, CZ + Math.sin(a) * r); RPL.look.set(CX, MINH, CZ); cam.lookAt(RPL.look); fov = 52; }
   else if (t < 0){ // on the grid, under the gantry
     const i = wi(Math.round(14 / DS)), s = 1; cam.position.set(PX[i] + NX[i] * 3.2 * s, trackY(i, 0) + 1.3, PZ[i] + NZ[i] * 3.2 * s); RPL.look.set(PX[GRID_I], trackY(GRID_I, 0) + .7, PZ[GRID_I]); cam.lookAt(RPL.look); fov = 46; }
@@ -1342,6 +1357,22 @@ function drawBroadcast(t, ord){
     bctx.fillText(`#${NUM} · ${V.gp} · ${dayLabel(KEY)}`, w/2, h * .36 + 110 * sc); bctx.font = F2('500', 18); bctx.fillText(`${RPL.total} driver${RPL.total === 1 ? '' : 's'} · ${(LEN/1000).toFixed(2)}km · ${TRK.style.name}`, w/2, h * .36 + 140 * sc); bctx.globalAlpha = 1; return; }
   if (t < 0){ const lit = t < -.6 ? clamp(Math.floor((t + 3.4) / .5) + 1, 0, 5) : -1; bctx.fillStyle = '#111'; rr2(w/2 - 150*sc, h * .2, 300*sc, 66*sc, 16*sc); bctx.fill();
     for (let k=0;k<5;k++){ bctx.fillStyle = lit < 0 ? '#2aff6a' : k < lit ? '#ff2a2a' : '#333'; bctx.beginPath(); bctx.arc(w/2 + (k - 2) * 56 * sc, h * .2 + 33 * sc, 20 * sc, 0, 7); bctx.fill(); } }
+  if (RPL.watch){ const r = RPL.watch, I = RPL.inp, p = r.pos;
+    // name and time, top centre
+    bctx.textAlign = 'center'; bctx.fillStyle = 'rgba(10,14,18,.78)'; rr2(w/2 - 150*sc, 12*sc, 300*sc, 64*sc, 14*sc); bctx.fill();
+    bctx.fillStyle = hex((LIVERIES[r.liv] || LIVERIES[0])[0]); bctx.fillRect(w/2 - 150*sc, 12*sc, 6*sc, 64*sc);
+    bctx.fillStyle = '#fff'; bctx.font = F2('900', 26); bctx.fillText(fmt(clamp(t, 0, r.time)), w/2, 44*sc); bctx.font = F2('700', 13); bctx.fillStyle = '#c9d3da'; bctx.fillText(`Watching ${r.name} · ${fmt(r.time)}`, w/2, 65*sc);
+    if (t > -.5){ // speed, gas, brake and steering along the bottom
+      const bw = Math.min(520*sc, w - 32), bx = w/2 - bw/2, by = h - 92*sc; bctx.fillStyle = 'rgba(10,14,18,.78)'; rr2(bx, by, bw, 76*sc, 14*sc); bctx.fill();
+      bctx.textAlign = 'left'; bctx.fillStyle = '#fff'; bctx.font = F2('900', 34); bctx.fillText(String(Math.round(p.sp * 3.6)), bx + 16*sc, by + 46*sc); bctx.font = F2('700', 12); bctx.fillStyle = '#9fb1ba'; bctx.fillText('KM/H', bx + 16*sc, by + 64*sc);
+      const lane = (label, x, v, col) => { const lw = 26*sc, lh = 52*sc, ly = by + 12*sc; bctx.fillStyle = 'rgba(255,255,255,.12)'; rr2(x, ly, lw, lh, 6*sc); bctx.fill(); if (v > .02){ bctx.fillStyle = col; rr2(x, ly + lh * (1 - v), lw, lh * v, 6*sc); bctx.fill(); } bctx.fillStyle = '#c9d3da'; bctx.font = F2('700', 10); bctx.textAlign = 'center'; bctx.fillText(label, x + lw/2, ly + lh + 11*sc); };
+      lane('BRAKE', bx + 110*sc, I.brake, '#ff4d3a'); lane('GAS', bx + 146*sc, I.gas, '#2ee07a');
+      // steering: a rail with a marker, like the phone control
+      const sx = bx + 196*sc, sw = bw - 212*sc, sy = by + 38*sc; bctx.fillStyle = 'rgba(255,255,255,.2)'; bctx.fillRect(sx, sy - 2*sc, sw, 4*sc); bctx.fillStyle = 'rgba(255,255,255,.55)'; bctx.fillRect(sx + sw/2 - 1, sy - 10*sc, 2, 20*sc);
+      const m = sx + sw/2 - I.steer * (sw/2 - 14*sc); bctx.fillStyle = '#ffcc00'; bctx.fillRect(Math.min(m, sx + sw/2), sy - 2*sc, Math.abs(m - (sx + sw/2)), 4*sc); bctx.fillStyle = '#14191e'; rr2(m - 12*sc, sy - 16*sc, 24*sc, 32*sc, 8*sc); bctx.fill(); bctx.fillStyle = '#ffcc00'; bctx.fillRect(m - 2*sc, sy - 11*sc, 4*sc, 22*sc);
+      bctx.fillStyle = '#9fb1ba'; bctx.font = F2('700', 10); bctx.textAlign = 'center'; bctx.fillText('STEERING', sx + sw/2, by + 70*sc); }
+    if (t > r.time){ bctx.fillStyle = 'rgba(10,14,18,.85)'; rr2(w/2 - 140*sc, h * .38, 280*sc, 64*sc, 14*sc); bctx.fill(); bctx.fillStyle = '#ffcc00'; bctx.textAlign = 'center'; bctx.font = F2('italic 900', 28); bctx.fillText(fmt(r.time), w/2, h * .38 + 42*sc); }
+    return; }
   // timing tower
   const rows = Math.min(10, ord.length), tx = 16 * sc, ty = 16 * sc, rh = 26 * sc, tw = 270 * sc;
   bctx.fillStyle = 'rgba(10,14,18,.82)'; rr2(tx, ty, tw, rh * (rows + 1) + 8 * sc, 10 * sc); bctx.fill();
@@ -1369,10 +1400,11 @@ function replayFrame(dt){
   const fo = RPL.shot ? RPL.shot.focus : RPL.ref;
   ord.forEach((r, k) => { const p = r.pos; r.car.position.set(p.x, p.y, p.z); r.car.rotation.set(0, p.h, 0); r.car.userData.wheels.forEach(wh => wh.rotation.x += p.sp * dt / .35);
     const op = r === fo ? 1 : t < .5 ? .5 : .7; if (r.op !== op){ r.op = op; r.car.traverse(m => { if (m.isMesh){ m.material.opacity = op; m.material.depthWrite = op > .9; } }); }
-    const cd = camera.position.distanceTo(r.car.position), close = RPL.shot && r === fo && /chase|side|tcam/.test(RPL.shot.type), show = k < 8 && t > -3.4 && cd > 16 && cd < 150 && !close; r.tag.visible = show; r.tag.scale.set(clamp(cd * .06, 2.2, 4.4), clamp(cd * .06, 2.2, 4.4) / 4, 1);
+    const cd = camera.position.distanceTo(r.car.position), close = RPL.watch || (RPL.shot && r === fo && /chase|side|tcam/.test(RPL.shot.type)), show = k < 8 && t > -3.4 && cd > 16 && cd < 150 && !close; r.tag.visible = show; r.tag.scale.set(clamp(cd * .06, 2.2, 4.4), clamp(cd * .06, 2.2, 4.4) / 4, 1);
     if (show){ r.tag.position.set(p.x, p.y + 2.3, p.z); const txt = `${k + 1}  ${r.name}`; if (txt !== r.tagTxt){ r.tagTxt = txt; const x = r.tagC.getContext('2d'); x.clearRect(0, 0, 256, 64); x.fillStyle = 'rgba(10,14,18,.8)'; x.fillRect(0, 10, 256, 44); x.fillStyle = hex((LIVERIES[r.liv] || LIVERIES[0])[0]); x.fillRect(0, 10, 10, 44); x.fillStyle = '#fff'; x.font = '700 26px Rubik, Arial'; x.textBaseline = 'middle'; x.fillText(txt.toUpperCase(), 20, 33); r.tag.material.map.needsUpdate = true; } } });
   // the director
-  if (t >= 0){ const ref = RPL.ref;
+  if (RPL.watch){ if (!RPL.shot) RPL.shot = { type: 'chase', focus: RPL.watch, t0: -9, dur: 1e9 }; }
+  else if (t >= 0){ const ref = RPL.ref;
     if (t > ref.time - 2.6 && t < ref.time + 3 && (!RPL.shot || RPL.shot.type !== 'finish')){ const i = wi(Math.round(34 / DS)), s = (PX[0]-CX)*NX[0] + (PZ[0]-CZ)*NZ[0] > 0 ? 1 : -1; RPL.shot = { type: 'finish', focus: ref, t0: t, dur: 5.6, cam: new THREE.Vector3(PX[i] + NX[i] * s * (W + 2.5), trackY(i, 0) + 1.6, PZ[i] + NZ[i] * s * (W + 2.5)), label: 'Chequered flag' }; RPL.cut = .18; }
     else if (!RPL.shot || t - RPL.shot.t0 > RPL.shot.dur) RPL.shot = pickShot(t, ord); }
   RPL.cut = Math.max(0, RPL.cut - dt);
@@ -1381,6 +1413,10 @@ function replayFrame(dt){
   else if (t > -3.4 && t < 0){ const lit = clamp(Math.floor((t + 3.4) / .5) + 1, 0, 5); if (lit !== RPL.lit){ RPL.lit = lit; if (lit > 0) sfx('beep', 660); GLIGHTS.forEach((m, k) => m.color.setHex(k < lit ? 0xff2020 : 0x2a0a0a)); } }
   if (t >= 0) for (const r of RPL.runs){ if (!r.flagged && t >= r.time){ r.flagged = true; if (r === RPL.ref) sfx('finish'); } }
   // sound follows the car in shot
+  if (RPL.watch){ const I = RPL.inp, p = RPL.watch.pos; if (I.lastSp != null && dt > 0 && t > 0 && t < RPL.watch.time){ const acc = (p.sp - I.lastSp) / dt, yaw = wrapA(p.h - I.lastH) / dt;
+      I.gas += ((acc > -1.2 && p.sp > 3 ? 1 : 0) - I.gas) * Math.min(1, dt * 8);   // flat out unless they're slowing I.brake += ((acc < -3 ? clamp(-acc / 22, .3, 1) : 0) - I.brake) * Math.min(1, dt * 8);
+      I.steer += (clamp(yaw * 3.6 / Math.max(8, p.sp) * 9, -1, 1) - I.steer) * Math.min(1, dt * 8); } else if (t >= RPL.watch.time){ I.gas = I.brake = 0; I.steer *= .9; }
+    I.lastSp = p.sp; I.lastH = p.h; }
   const sp = fo.pos.sp; fo.lastSp = fo.lastSp == null ? sp : fo.lastSp; const gas = t >= 0 && t < fo.time && sp >= fo.lastSp - .05 ? 1 : 0; fo.lastSp = sp;
   const gear = gearFor(sp), rpm = t < 0 ? .22 + (t > -1 ? .5 : 0) : rpmFor(sp, gear); if (RPL.gear && gear > RPL.gear && t > 0) sfx('shift'); RPL.gear = gear;
   const camD = camera.position.distanceTo(fo.car.position), near = clamp(1.4 - camD / 60, .15, 1);
@@ -1390,7 +1426,7 @@ function replayFrame(dt){
   skyGroup.position.copy(camera.position); sun.position.set(fo.pos.x + SUNDIR.x, fo.pos.y + SUNDIR.y, fo.pos.z + SUNDIR.z); sun.target.position.set(fo.pos.x, fo.pos.y, fo.pos.z);
   renderer.render(scene, camera); drawBroadcast(t, ord);
   if (RPL.comp){ const c = RPL.comp.getContext('2d'); c.drawImage(renderer.domElement, 0, 0, RPL.comp.width, RPL.comp.height); c.drawImage(BC, 0, 0, RPL.comp.width, RPL.comp.height); }
-  if (t > RPL.end + 7.5) endReplay();
+  if (t > (RPL.watch ? RPL.watch.time + 3 : RPL.end + 7.5)) endReplay();
 }
 
 /* ================= minimap & speed lines ================= */
