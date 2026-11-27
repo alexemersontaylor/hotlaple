@@ -201,7 +201,7 @@ canvas{display:block}
     <p class="derr" id="dErr2"></p></div>
   <div class="livery" id="livery"><span>Livery</span></div>
   <p class="rotate">📱 Turn your phone sideways for the best view. Slide the bar on the left to steer; brake and gas are on the right.</p>
-  <p class="help"><kbd>W</kbd> gas · <kbd>S</kbd> brake · <kbd>A</kbd><kbd>D</kbd> steer. Hold the gas whenever you like: you launch the moment the lights turn green. Press it right as they go green for an extra-quick getaway. Brake before the corners: the boards count down 150, 100, 50. Kerbs are fine, grass is slow, gravel is slower, and walls hurt. Purple sectors are your fastest today. On a phone, slide your thumb along the steering bar.</p>
+  <p class="help"><kbd>W</kbd> gas · <kbd>S</kbd> brake · <kbd>A</kbd><kbd>D</kbd> steer. Wait for all five red lights, then hit the gas the instant they turn green. If you're already holding the gas when they go green, the wheels spin and you lose time. Brake before the corners: the boards count down 150, 100, 50. Kerbs are fine, grass is slow, gravel is slower, and walls hurt. Purple sectors are your fastest today. On a phone, slide your thumb along the steering bar.</p>
   <button class="go" id="startBtn">Race</button>
   <button class="go alt" id="boardBtn">Today's rankings</button>
   <button class="go alt" id="revBtn" style="display:none">Review upcoming tracks</button>
@@ -960,7 +960,7 @@ function lightsOut(){
   S.phase = 'race'; S.goT = simT; lightsUpdate(); sfx('go'); buzz(30);
   [...$('lights').children].forEach(el => { el.classList.remove('r'); el.classList.add('g'); }); GLIGHTS.forEach(m => m.color.setHex(0x22ff55));
   setTimeout(() => { if (S.phase === 'count') return; $('lights').classList.remove('on'); [...$('lights').children].forEach(el => el.classList.remove('g')); if (S.phase !== 'count') GLIGHTS.forEach(m => m.color.setHex(0x2a0a0a)); }, 1200);
-  if (keys.gas || S.early) S.react = -1;   // already on the gas: you just go, no penalty
+  if (keys.gas){ S.stall = .9; S.react = -1; say('Jump start! Wheelspin', 1300); buzz([40, 30, 40]); }   // holding the gas as the lights go green spins the wheels
 }
 function finish(){
   S.phase = 'done'; sfx('finish');
