@@ -62,7 +62,8 @@ canvas{display:block}
 .keys{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);color:#fff;font:500 12px Rubik,system-ui,-apple-system,sans-serif;white-space:nowrap;text-shadow:0 1px 0 rgba(0,0,0,.4)}
 .btnrow{position:absolute;top:12px;right:12px;display:flex;gap:6px;pointer-events:auto}
 .sbtn{width:40px;height:40px;padding:0;border:0;border-radius:12px;background:rgba(12,16,20,.55);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);color:#fff;cursor:pointer;display:grid;place-items:center;transition:opacity .15s,transform .1s}
-.sbtn:active{transform:scale(.93)}.sbtn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.sbtn:active{transform:scale(.93)}.sbtn.home{margin-left:4px;background:rgba(12,16,20,.7)}.sbtn.home svg{stroke-width:2.3}
+@media (max-width:700px){.sbtn.home{margin:4px 0 0}}.sbtn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .pad{position:absolute;bottom:18px;display:none;gap:10px;pointer-events:auto}
 .steer-area{position:absolute;left:0;bottom:0;width:50%;height:58%;display:none;touch-action:none;-webkit-touch-callout:none}
 @media (pointer:coarse){.steer-area{display:block}}
@@ -195,8 +196,8 @@ canvas{display:block}
   <div class="warn" id="warn">Wrong way!</div>
   <div class="lights" id="lights"><i></i><i></i><i></i><i></i><i></i></div>
   <div class="dash"><b id="spd">0</b><span><span class="gear" id="gear">N</span>km/h</span><div class="tach"><i id="tach"></i></div></div>
-  <div class="btnrow"><button class="sbtn" id="camBtn" title="Camera (C)" aria-label="Camera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5h10.5a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H3z"/><path d="M15.5 11 21 8v8l-5.5-3"/></svg></button><button class="sbtn" id="ghostBtn" title="Ghost (G)" aria-label="Ghost"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 20V10.5a6.5 6.5 0 0 1 13 0V20l-2.2-1.6L14.2 20 12 18.4 9.8 20l-2.1-1.6z"/><circle cx="9.7" cy="10.5" r="1.1" fill="currentColor" stroke="none"/><circle cx="14.3" cy="10.5" r="1.1" fill="currentColor" stroke="none"/></svg></button><button class="sbtn" id="recBtn" title="Back on track (R)" aria-label="Back on track"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5.5"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/></svg></button><button class="sbtn" id="muteBtn" title="Sound (M)" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.5a8 8 0 0 1 0 11"/></svg></button><button class="sbtn" id="restartBtn" title="Restart (F)" aria-label="Restart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4v4.5H9"/></svg></button></div>
-  <div class="keys">W/↑ gas · S/↓ brake · A/D steer · R reset · F restart · C camera · G ghost · M sound</div>
+  <div class="btnrow"><button class="sbtn" id="camBtn" title="Camera (C)" aria-label="Camera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5h10.5a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H3z"/><path d="M15.5 11 21 8v8l-5.5-3"/></svg></button><button class="sbtn" id="ghostBtn" title="Ghost (G)" aria-label="Ghost"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 20V10.5a6.5 6.5 0 0 1 13 0V20l-2.2-1.6L14.2 20 12 18.4 9.8 20l-2.1-1.6z"/><circle cx="9.7" cy="10.5" r="1.1" fill="currentColor" stroke="none"/><circle cx="14.3" cy="10.5" r="1.1" fill="currentColor" stroke="none"/></svg></button><button class="sbtn" id="recBtn" title="Back on track (R)" aria-label="Back on track"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5.5"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/></svg></button><button class="sbtn" id="muteBtn" title="Sound (M)" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.5a8 8 0 0 1 0 11"/></svg></button><button class="sbtn" id="restartBtn" title="Restart (F)" aria-label="Restart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4v4.5H9"/></svg></button><button class="sbtn home" id="homeBtn" title="Home (Esc)" aria-label="Back to the home screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button></div>
+  <div class="keys">W/↑ gas · S/↓ brake · A/D steer · R reset · F restart · C camera · G ghost · M sound · Esc home</div>
 </div>
 <div class="steer-area" id="steerArea" aria-hidden="true"></div>
 <div class="pad l"><div class="steer" id="steerZone" aria-label="Steering"><i class="rail"></i><i class="fill" id="steerFill"></i><i class="knob" id="steerKnob"></i><span>Steer</span></div></div>
@@ -1111,6 +1112,7 @@ addEventListener('keydown', e => {
   if (KMAP[e.code]){ setKey(KMAP[e.code], 1); e.preventDefault(); }
   if (e.repeat) return;
   if (e.code === 'KeyR') recover();
+  if (e.code === 'Escape' && !$('startO').classList.contains('on')){ goHome(); return; }
   if (e.code === 'KeyF' || (e.code === 'Enter' && S.phase !== 'race' && S.phase !== 'count')) startRace();
   if (e.code === 'KeyC') toggleCam(); if (e.code === 'KeyG') toggleGhost(); if (e.code === 'KeyM') toggleMute();
 });
@@ -1139,6 +1141,16 @@ function toggleMute(){ muted = !muted; if (A) A.master.gain.value = muted ? 0 : 
 $('muteBtn').style.opacity = muted ? .45 : 1;
 $('ghostBtn').style.opacity = ghostOn ? 1 : .45;
 $('camBtn').onclick = toggleCam; $('ghostBtn').onclick = toggleGhost; $('muteBtn').onclick = toggleMute; $('recBtn').onclick = recover;
+function goHome(){
+  if (RPL && RPL.on) return;
+  for (const k in keys) keys[k] = false;
+  if (S.phase === 'count' || S.phase === 'race'){ resetRace(); S.vx = S.vz = S.w = 0; }
+  S.phase = 'menu';
+  $('lights').classList.remove('on'); [...$('lights').children].forEach(el => el.classList.remove('r', 'g')); GLIGHTS.forEach(m => m.color.setHex(0x2a0a0a));
+  for (const o of document.querySelectorAll('.overlay')) o.classList.remove('on');
+  $('startO').classList.add('on'); $('sBest').textContent = BEST.time != null ? fmt(BEST.time) : '--';
+}
+$('homeBtn').onclick = goHome;
 $('restartBtn').onclick = startRace; $('startBtn').onclick = startRace; $('againBtn').onclick = startRace;
 $('shareBtn').onclick = async () => {
   const m = medalFor(BEST.time), rk = LB.last && LB.last.rank ? `Rank #${LB.last.rank} of ${LB.last.total}\n` : '';
