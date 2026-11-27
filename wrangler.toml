@@ -1,0 +1,8 @@
+name = "hotlaple"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "hotlaple"
+database_id = "64908a3c-b1d6-46cb-b33c-695a75559e10"
