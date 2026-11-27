@@ -401,6 +401,12 @@ const dayLabel = k => new Date(k + 'T12:00:00Z').toLocaleDateString('en-US', { w
 })();
 
 function main(PLAYKEY, VARIANT, PREVIEW, REPLAY){
+// no 3D graphics on this device (WebGL switched off): say so plainly instead of a blank screen
+{ let gl = false; try { const c = document.createElement('canvas'); gl = !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl'))); } catch(e){}
+  if (!gl || !window.THREE){ const b = $('startBtn'); b.disabled = true; b.textContent = !window.THREE ? 'Couldn\'t load the game' : '3D graphics are off';
+    $('sMap').textContent = 'HotLaple can\'t run here'; $('sInfo').textContent = '';
+    document.querySelector('#startO .sub').textContent = !window.THREE ? 'The game didn\'t finish loading. Check your connection and reload the page.' : 'HotLaple needs 3D graphics (WebGL), which this browser has turned off. Try the latest Chrome, Safari or Firefox, or turn on "hardware acceleration" in your browser settings.';
+    return; } }
 const KEY = PLAYKEY, SEEDKEY = KEY + (VARIANT ? '~' + VARIANT : '');
 const NUM = (() => { const [y,m,d] = KEY.split('-').map(Number), [Y,M,D] = LAUNCH.split('-').map(Number); return Math.max(1, Math.round((Date.UTC(y,m-1,d) - Date.UTC(Y,M-1,D)) / 864e5) + 1); })();
 const R = rng(hash('gridline' + SEEDKEY));
