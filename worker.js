@@ -7,7 +7,7 @@ import { aboutPage, privacyPage, termsPage } from './pages.js';
 const SITE = {
   adsenseClient: 'ca-pub-9362722922688516',
   slots: { left: '', right: '', top: '', bottom: '' },
-  contact: '',
+  contact: 'alexanderemersontaylor@gmail.com',
 };
 // HotLaple: one Cloudflare Worker that serves the game page and its database API (D1).
 // Paste this whole file into a Worker, bind the D1 database as DB, and add a secret named ADMIN_KEY.
