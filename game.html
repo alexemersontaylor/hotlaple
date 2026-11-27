@@ -201,16 +201,17 @@ canvas{display:block}
 <div class="overlay on" id="startO"><div class="card">
   <div class="prev" id="prevBar"><b id="prevTxt"></b><div class="rvb"><button id="pvOk">Approve</button><button id="pvNew">New track</button><button id="pvBack">Back to today</button></div></div>
   <div class="logo">Hot<i>Laple</i></div>
-  <p class="sub">A new Grand Prix circuit every day. One lap, same track for everyone. Unlimited tries, your best lap counts.</p>
+  <p class="sub">A new circuit every day. One lap. Fastest time wins.</p>
   <div class="mapinfo"><div><b id="sMap"></b><span id="sInfo"></span></div><div><b id="sBest">--</b><span>Your best today</span></div></div>
   <div class="driver" id="driverBox"><div class="dhead"><label for="nameIn2">Your driver name</label><span class="dnote" id="dNote">Shown on the leaderboard</span></div>
     <form class="dform" id="nameForm2"><input id="nameIn2" maxlength="16" autocomplete="nickname" autocapitalize="words" spellcheck="false" placeholder="Pick a name" enterkeyhint="done"><button class="nbtn y" id="nameBtn2">Save</button></form>
     <p class="derr" id="dErr2"></p></div>
   <div class="livery" id="livery"><span>Livery</span></div>
-  <p class="rotate">📱 Turn your phone sideways for the best view. Slide the bar on the left to steer; brake and gas are on the right.</p>
-  <p class="help"><kbd>W</kbd> gas · <kbd>S</kbd> brake · <kbd>A</kbd><kbd>D</kbd> steer. Wait for all five red lights, then hit the gas the instant they turn green. If you're already holding the gas when they go green, the wheels spin and you lose time. Brake before the corners: the boards count down 150, 100, 50. Kerbs are fine, grass is slow, gravel is slower, and walls hurt. Purple sectors are your fastest today. On a phone, slide your thumb along the steering bar.</p>
+  <p class="rotate">📱 Turn your phone sideways for the best view.</p>
+  <p class="help"><kbd>W</kbd> gas · <kbd>S</kbd> brake · <kbd>A</kbd><kbd>D</kbd> steer · go on green, not before</p>
   <button class="go" id="startBtn">Race</button>
   <button class="go alt" id="boardBtn">Today's rankings</button>
+  <button class="go alt" id="pastBtn">Past tracks</button>
   <button class="go alt" id="revBtn" style="display:none">Review upcoming tracks</button>
   <button class="go alt" id="rplBtn" style="display:none">Daily replays</button>
 </div></div>
@@ -233,13 +234,18 @@ canvas{display:block}
     <div class="driver" id="driverBox1"><div class="dhead"><label for="nameIn">Your name on the leaderboard</label><span class="dnote" id="dNote1"></span></div>
     <form class="dform" id="nameForm"><input id="nameIn" maxlength="16" autocomplete="nickname" autocapitalize="words" spellcheck="false" placeholder="Pick a name" enterkeyhint="done"><button class="nbtn y" id="nameBtn">Save</button></form>
     <p class="derr" id="dErr1"></p></div>
-    <div class="board"><div class="bhead"><span>Global ranking · today</span><span id="eTotal"></span></div><ol id="eList"></ol></div>
+    <div class="board"><div class="bhead"><span id="bTitle">Global ranking · today</span><span id="eTotal"></span></div><ol id="eList"></ol></div>
     <div class="ad banner" data-ad="bottom">Advertisement</div>
     <button class="go" id="againBtn">Race again</button>
     <button class="go alt" id="shareBtn">Copy result</button>
     <p class="note">New circuit in <b id="eCount">--:--:--</b></p>
   </div>
 </div>
+<div class="overlay rank" id="pastO"><div class="card wide">
+  <div class="rhead"><span>Past tracks · the last 7 days</span><button class="x" id="closePast" aria-label="Close">✕</button></div>
+  <p class="rvh">Practice on an earlier day's circuit and race that day's ghosts. Past laps aren't ranked.</p>
+  <div id="pastList"></div>
+</div></div>
 <div class="overlay rank" id="rlO"><div class="card wide">
   <div class="rhead"><span>Daily replays · only you can see this</span><button class="x" id="closeRl" aria-label="Close">✕</button></div>
   <p class="rvh">Every driver's best lap from that day, all on track at once, cut like a TV broadcast. Play it, or play it and save it as a video.</p>
@@ -403,6 +409,8 @@ const dayLabel = k => new Date(k + 'T12:00:00Z').toLocaleDateString('en-US', { w
 (async () => {
   const pv = store.get('gl:preview', null); if (pv) store.set('gl:preview', null);
   if (pv && pv.key){ main(pv.key, pv.variant | 0, true); return; }
+  const pa = store.get('gl:past', null); if (pa) store.set('gl:past', null);
+  if (pa && pa.key){ main(pa.key, pa.variant | 0, true, false, true); return; }
   const rpv = store.get('gl:replay', null); if (rpv) store.set('gl:replay', null);
   if (rpv && rpv.key){ main(rpv.key, rpv.variant | 0, true, true); return; }
   let v = store.get('gl:var:' + KEY, 0); const b = $('startBtn'); b.disabled = true; b.textContent = 'Loading today\'s circuit…';
@@ -411,7 +419,7 @@ const dayLabel = k => new Date(k + 'T12:00:00Z').toLocaleDateString('en-US', { w
   main(KEY, v, false);
 })();
 
-function main(PLAYKEY, VARIANT, PREVIEW, REPLAY){
+function main(PLAYKEY, VARIANT, PREVIEW, REPLAY, PAST){
 // no 3D graphics on this device (WebGL switched off): say so plainly instead of a blank screen
 { let gl = false; try { const c = document.createElement('canvas'); gl = !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl'))); } catch(e){}
   if (!gl || !window.THREE){ const b = $('startBtn'); b.disabled = true; b.textContent = !window.THREE ? 'Couldn\'t load the game' : '3D graphics are off';
@@ -1001,13 +1009,22 @@ let NAME = store.get('gl:name', null); if (!NAME){ NAME = 'Driver' + Math.floor(
 const cleanName = n => (n || '').replace(/[^A-Za-z0-9 _.\-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 16) || 'Driver';
 const isDefaultName = n => /^Driver\d{4}$/.test(n) && !store.get('gl:named', false);
 const BADWORDS = ['fuck', 'shit', 'cunt', 'nigg', 'fag', 'bitch', 'dick', 'pussy', 'whore', 'slut', 'rape', 'nazi', 'hitler', 'retard', 'porn', 'cock'];
+// names are unique: the server keeps one owner per name (case doesn't matter)
+async function claimName(n){
+  if (LB.mode === 'api'){ const r = await withTimeout(fetch(API_URL + '/name', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ game: GAME, player: PLAYER, name: n }) }), 8000);
+    if (r.status === 409) return 'That name\'s taken. Try another.'; if (r.status === 400) return 'Pick a different name.'; return null; }
+  if (LB.mode === 'claude'){ const snap = await withTimeout(LB.db.collection('runs').limit(1000).get(), 8000); const low = n.toLowerCase();
+    if (snap.docs.some(d => d.id !== LB.uid && String(d.data().name || '').toLowerCase() === low)) return 'That name\'s taken. Try another.'; }
+  return null;
+}
 function nameProblem(raw){ const n = (raw || '').trim(); if (n.length < 2) return 'Use at least 2 characters.'; if (n.length > 16) return 'Keep it to 16 characters.';
-  if (/[^A-Za-z0-9 _.\-]/.test(n)) return 'Letters, numbers, spaces, - _ and . only.'; const flat = n.toLowerCase().replace(/[^a-z]/g, '').replace(/0/g, 'o'); if (BADWORDS.some(w => flat.includes(w))) return 'Pick a different name.'; return null; }
+  if (/[^A-Za-z0-9 _.\-]/.test(n)) return 'Letters, numbers, spaces, - _ and . only.'; const flat = n.toLowerCase().replace(/0/g, 'o').replace(/1/g, 'i').replace(/3/g, 'e').replace(/4/g, 'a').replace(/5/g, 's').replace(/7/g, 't').replace(/[^a-z]/g, ''); if (BADWORDS.some(w => flat.includes(w))) return 'Pick a different name.'; return null; }
 function paintName(){ const need = isDefaultName(NAME);
   for (const [box, inp, note, k] of [['driverBox', 'nameIn2', 'dNote', 0], ['driverBox1', 'nameIn', 'dNote1', 1]]){ const b = $(box); if (!b) continue; b.classList.toggle('need', need); if (document.activeElement !== $(inp)) $(inp).value = need ? '' : NAME; $(inp).placeholder = need ? 'Pick a name' : NAME;
     $(note).textContent = need ? (k ? 'You\'re showing as ' + NAME : 'Pick one so you show up as you') : (k ? 'Tap to change it' : 'Shown on the leaderboard'); } }
 async function saveName(raw, inp, err, btn){
-  const prob = nameProblem(raw); inp.classList.toggle('bad', !!prob); err.textContent = prob || ''; err.classList.toggle('on', !!prob); if (prob) return;
+  let prob = nameProblem(raw);
+  if (!prob){ btn.disabled = true; btn.textContent = '…'; try { prob = await claimName(cleanName(raw)); } catch(e){} btn.disabled = false; btn.textContent = 'Save'; } inp.classList.toggle('bad', !!prob); err.textContent = prob || ''; err.classList.toggle('on', !!prob); if (prob) return;
   NAME = cleanName(raw); store.set('gl:name', NAME); store.set('gl:named', true); inp.blur(); paintName(); btn.textContent = 'Saved ✓'; setTimeout(() => btn.textContent = 'Save', 1500); toast('You\'re racing as ' + NAME);
   if (BEST.time != null && !PREVIEW){ try { await lbSubmit(BEST.time); } catch(_){} if ($('endO').classList.contains('on')) refreshBoard(); }
   if (LB.mode === 'claude' && !PREVIEW){ try { const ref = LB.db.collection('ghosts/' + LB.uid + '/days').doc(DAYID), cur = await ref.get(); if (cur.exists) await ref.set({ ...cur.data(), name: NAME });
@@ -1018,7 +1035,7 @@ const LB = { mode: API_URL ? 'api' : 'local', db: null, uid: null, last: null };
 function withTimeout(p, ms){ return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]); }
 async function lbSubmit(time){
   if (PREVIEW) return;
-  if (LB.mode === 'api'){ const r = await withTimeout(fetch(API_URL + '/submit', { method:'POST', headers:{ 'content-type':'application/json' }, body: JSON.stringify({ game: GAME, day: SEEDKEY, player: PLAYER, name: NAME, time: Math.round(time*1000)/1000 }) }), 8000); if (!r.ok) throw new Error('submit ' + r.status); }
+  if (LB.mode === 'api'){ const r = await withTimeout(fetch(API_URL + '/submit', { method:'POST', headers:{ 'content-type':'application/json' }, body: JSON.stringify({ game: GAME, day: SEEDKEY, player: PLAYER, name: NAME, time: Math.round(time*1000)/1000 }) }), 8000); if (r.status === 409){ const e = new Error('name taken'); e.taken = true; throw e; } if (!r.ok) throw new Error('submit ' + r.status); }
   else if (LB.mode === 'claude'){ const ref = LB.db.collection('runs').doc(LB.uid), cur = await withTimeout(ref.get(), 8000), d = cur.exists ? cur.data() : null;
     if (!d || d.day !== SEEDKEY || time < d.time || d.name !== NAME) await ref.set({ day: SEEDKEY, time: Math.min(time, d && d.day === SEEDKEY ? d.time : 1e9), name: NAME, at: Date.now() }); }
 }
@@ -1038,8 +1055,9 @@ async function openRank(submit){
   const m = medalFor(t); $('eMedal').innerHTML = m ? `<i style="background:${m[1]}"></i>${m[0]} medal` : (t == null ? 'No lap yet today' : 'No medal yet');
   $('eLaps').innerHTML = S.phase === 'done' && LAPS === 1 ? (S.secs[0] || []).map((t2, k) => `<span>Sector ${k+1} <b class="${BEST.sec[k] != null && Math.abs(t2 - BEST.sec[k]) < 1e-6 ? 'p' : ''}">${t2.toFixed(3)}</b></span>`).join(' · ') + (S.hits ? ` · <span>${S.hits} wall hit${S.hits > 1 ? 's' : ''}</span>` : ' · <span>Clean lap</span>') : S.phase === 'done' ? S.laps.map((l, k) => `<span>Lap ${k+1} <b class="${l === Math.min(...S.laps) ? 'p' : ''}">${fmt(l)}</b></span>`).join(' · ') + (S.hits ? ` · <span>${S.hits} wall hit${S.hits > 1 ? 's' : ''}</span>` : ' · <span>Clean race</span>') : (LAPS > 1 && BEST.lap != null ? `<span>Fastest lap today <b>${fmt(BEST.lap)}</b></span>` : '');
   $('eGoals').innerHTML = [['Gold', GOALS.gold], ['Silver', GOALS.silver], ['Bronze', GOALS.bronze]].map(([n, g]) => `<span class="${BEST.time != null && BEST.time <= g ? 'hit' : ''}">${n} ${fmt(g)}</span>`).join('');
+  $('bTitle').textContent = PAST ? `Rankings · ${dayLabel(KEY)}` : 'Global ranking · today'; $('boardBtn').textContent = PAST ? `${dayLabel(KEY)} rankings` : 'Today\'s rankings';
   paintName(); $('endO').classList.add('on'); countdown();
-  if (submit && !PREVIEW && BEST.time != null){ try { await lbSubmit(BEST.time); } catch(e){} }
+  if (submit && !PREVIEW && BEST.time != null){ try { await lbSubmit(BEST.time); } catch(e){ if (e && e.taken){ store.set('gl:named', false); paintName(); $('dErr1').textContent = `"${NAME}" is taken. Pick another name to show up in the rankings.`; $('dErr1').classList.add('on'); } } }
   refreshBoard();
 }
 async function refreshBoard(){
@@ -1154,13 +1172,29 @@ async function openReview(){
   for (let n=0;n<7;n++){ const day = dayPlus(n), row = document.createElement('div'); row.className = 'rv'; row.innerHTML = `<canvas width="10" height="10"></canvas><div class="rvi"><b></b><span class="rvs">Building track…</span></div>`; row.querySelector('b').textContent = dayLabel(day); list.append(row);
     await new Promise(r => setTimeout(r, 20)); await reviewRow(row, day, n); }
 }
-$('revBtn').onclick = openReview; $('closeRev').onclick = () => { $('revO').classList.remove('on'); $('startO').classList.add('on'); };
+$('revBtn').onclick = openReview;
+async function openPast(){
+  for (const o of document.querySelectorAll('.overlay')) o.classList.remove('on'); $('pastO').classList.add('on');
+  const list = $('pastList'); list.innerHTML = ''; let any = false;
+  for (let n=1;n<=7;n++){ const day = dayPlus(-n); if (day < LAUNCH) break; any = true;
+    const row = document.createElement('div'); row.className = 'rv'; row.innerHTML = '<canvas width="10" height="10"></canvas><div class="rvi"><b></b><span class="rvs">Loading…</span></div>'; row.querySelector('b').textContent = dayLabel(day); list.append(row);
+    await new Promise(r => setTimeout(r, 20)); let dec = null; try { dec = await getDecision(day); } catch(e){}
+    const v = dec && dec.variant != null ? dec.variant | 0 : 0, sk = day + (v ? '~' + v : ''), sm = trackSummary(sk); row.innerHTML = '';
+    const cv = document.createElement('canvas'); cv.width = cv.height = 192; drawTrackMap(cv, sm.T, sm.Hd); row.append(cv);
+    const info = document.createElement('div'); info.className = 'rvi'; row.append(info); const t = document.createElement('b'); t.textContent = dayLabel(day) + (n === 1 ? ' · yesterday' : ''); info.append(t);
+    const sp = document.createElement('span'); sp.className = 'rvs'; const mine = (store.get('gl1:' + sk, null) || {}).time, prac = (store.get('glprev:' + sk, null) || {}).time, best = [mine, prac].filter(x => x != null).sort((a, b) => a - b)[0];
+    sp.textContent = sm.text + (best != null ? ` · your best ${fmt(best)}` : ''); info.append(sp);
+    const bx = document.createElement('div'); bx.className = 'rvb'; const b = document.createElement('button'); b.className = 'y'; b.textContent = 'Play'; b.onclick = () => { store.set('gl:past', { key: day, variant: v }); location.reload(); }; bx.append(b); info.append(bx); }
+  if (!any) list.innerHTML = '<p class="rvh">No past tracks yet. Come back tomorrow to replay today\'s circuit.</p>';
+}
+$('pastBtn').onclick = openPast; $('closePast').onclick = () => { $('pastO').classList.remove('on'); $('startO').classList.add('on'); }; $('closeRev').onclick = () => { $('revO').classList.remove('on'); $('startO').classList.add('on'); };
 (async () => { let owner = false;
   if (API_URL) owner = /^#(review|admin)$/.test(location.hash) || !!store.get('gl:admin', '');
   else if (window.claude && claude.use){ try { const u = await tmo(claude.use('user'), 6000); owner = !!(u && await u.isOwner()); } catch(e){} }
   if (owner){ $('revBtn').style.display = 'block'; $('rplBtn').style.display = 'block'; } })();
 if (API_URL) addEventListener('hashchange', () => { if (/^#(review|admin)$/.test(location.hash)){ $('revBtn').style.display = 'block'; $('rplBtn').style.display = 'block'; } });
-if (PREVIEW && !REPLAY){ $('prevBar').classList.add('on'); $('prevTxt').textContent = `Test drive · ${dayLabel(KEY)}${VARIANT ? ' · version ' + (VARIANT + 1) : ''} · not ranked`;
+if (PAST){ $('prevBar').classList.add('on'); $('prevTxt').textContent = `Past track · ${dayLabel(KEY)} · practice, not ranked`; $('pvOk').style.display = $('pvNew').style.display = 'none'; $('pvBack').onclick = () => location.reload(); $('pastBtn').style.display = 'none'; $('boardBtn').textContent = `${dayLabel(KEY)} rankings`; }
+else if (PREVIEW && !REPLAY){ $('prevBar').classList.add('on'); $('prevTxt').textContent = `Test drive · ${dayLabel(KEY)}${VARIANT ? ' · version ' + (VARIANT + 1) : ''} · not ranked`;
   $('pvOk').onclick = async () => { try { await setDecision(KEY, VARIANT, 'approved'); toast('Approved ' + dayLabel(KEY)); $('pvOk').textContent = 'Approved ✓'; $('pvOk').disabled = true; } catch(e){ toast('Couldn\'t save that.'); } };
   $('pvNew').onclick = async () => { try { await setDecision(KEY, VARIANT + 1, 'pending'); store.set('gl:preview', { key: KEY, variant: VARIANT + 1 }); location.reload(); } catch(e){ toast('Couldn\'t save that.'); } };
   $('pvBack').onclick = () => location.reload(); }

@@ -32,3 +32,14 @@ CREATE TABLE IF NOT EXISTS ghosts (
   updated INTEGER NOT NULL,
   PRIMARY KEY (game, day, player)
 );
+
+-- driver names: one owner per name (lname = lower-case name)
+CREATE TABLE IF NOT EXISTS names (
+  game    TEXT    NOT NULL,
+  lname   TEXT    NOT NULL,
+  player  TEXT    NOT NULL,
+  name    TEXT    NOT NULL,
+  updated INTEGER NOT NULL,
+  PRIMARY KEY (game, lname)
+);
+CREATE INDEX IF NOT EXISTS names_player ON names (game, player);
