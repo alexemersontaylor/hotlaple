@@ -171,8 +171,11 @@ body.vert #stage{--vw:min(100vw,calc(100vh * 9 / 16));top:0!important;bottom:0;l
 @media (max-height:500px){.foot{margin-top:8px}}
 .fullboard{display:block;text-align:center;font:700 14px Rubik,system-ui,-apple-system,sans-serif;color:#0b5cad;text-decoration:none;margin:-4px 0 14px}.fullboard:hover{text-decoration:underline}
 .ad.board{display:none;margin:6px 0 20px}.ad.board.live{display:block}.ad.board small{display:block;font:500 10px Rubik,system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#7b8f99;text-align:center;margin-bottom:4px}
-.starts{display:flex;align-items:center;gap:8px;margin:-2px 0 12px;font-size:14px;color:#5a6a74}.starts[hidden]{display:none}.starts b{color:var(--ink);font-variant-numeric:tabular-nums}
-.starts i{width:8px;height:8px;border-radius:50%;background:#2ee07a;box-shadow:0 0 0 3px rgba(46,224,122,.22);animation:pulse 2s infinite}@keyframes pulse{50%{box-shadow:0 0 0 6px rgba(46,224,122,0)}}
+.starts{display:flex;align-items:center;gap:12px;margin:0 0 12px;padding:10px 16px;border-radius:16px;background:var(--ink);color:#c9d3da;font:700 15px/1.2 Rubik,system-ui,-apple-system,sans-serif}.starts[hidden]{display:none}
+.starts b{color:var(--accent);font:900 34px/1 Rubik,system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.02em}.starts span{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap}
+.starts i{flex:none;width:11px;height:11px;border-radius:50%;background:#2ee07a;box-shadow:0 0 0 4px rgba(46,224,122,.25);animation:pulse 2s infinite}@keyframes pulse{50%{box-shadow:0 0 0 8px rgba(46,224,122,0)}}
+.starts.bump b{animation:bump .5s}@keyframes bump{40%{transform:scale(1.18)}}
+@media (max-height:500px){.starts{padding:7px 12px;margin:10px 0 8px}.starts b{font-size:26px}}
 .note{font-size:13px;color:#5a6a74;margin-top:14px;text-align:center}
 /* track review (owner only) */
 .card.wide{width:min(600px,100%)}
@@ -233,8 +236,8 @@ body.vert #stage{--vw:min(100vw,calc(100vh * 9 / 16));top:0!important;bottom:0;l
   <div class="prev" id="prevBar"><b id="prevTxt"></b><div class="rvb"><button id="pvOk">Approve</button><button id="pvNew">New track</button><button id="pvBack">Back to today</button></div></div>
   <div class="logo">Hot<i>Laple</i></div>
   <p class="sub">A new circuit every day. One lap. Fastest time wins.</p>
-  <div class="mapinfo"><div><b id="sMap"></b><span id="sInfo"></span></div><div><b id="sBest">--</b><span>Your best today</span></div></div>
   <p class="starts" id="startsLine" hidden></p>
+  <div class="mapinfo"><div><b id="sMap"></b><span id="sInfo"></span></div><div><b id="sBest">--</b><span>Your best today</span></div></div>
   <div class="driver" id="driverBox"><div class="dhead"><label for="nameIn2">Your driver name</label><span class="dnote" id="dNote">Shown on the leaderboard</span></div>
     <form class="dform" id="nameForm2"><input id="nameIn2" maxlength="16" autocomplete="nickname" autocapitalize="words" spellcheck="false" placeholder="Pick a name" enterkeyhint="done"><button class="nbtn y" id="nameBtn2">Save</button></form>
     <p class="derr" id="dErr2"></p></div>
@@ -1069,7 +1072,8 @@ const LB = { mode: API_URL ? 'api' : 'local', db: null, uid: null, last: null };
 const STARTS = { n: null };
 function startsPaint(){
   const el = $('startsLine'); if (STARTS.n == null || PAST || PREVIEW){ el.hidden = true; return; }
-  el.hidden = false; el.innerHTML = `<i></i><span><b>${STARTS.n.toLocaleString()}</b> race${STARTS.n === 1 ? '' : 's'} started today</span>`;
+  const was = STARTS.shown; el.hidden = false; el.innerHTML = `<i></i><span><b>${STARTS.n.toLocaleString()}</b> race${STARTS.n === 1 ? '' : 's'} started today</span>`;
+  if (was != null && was !== STARTS.n){ el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); } STARTS.shown = STARTS.n;
   if (LB.last) $('eTotal').textContent = LB.last.total.toLocaleString() + (LB.last.total === 1 ? ' driver' : ' drivers') + ' · ' + STARTS.n.toLocaleString() + ' races';
 }
 async function startsFetch(){ if (!API_URL || PAST || PREVIEW) return; try { const r = await tmo(fetch(`${API_URL}/starts?game=${GAME}&day=${encodeURIComponent(SEEDKEY)}`), 6000); if (r.ok){ STARTS.n = Math.max(STARTS.n || 0, (await r.json()).n | 0); startsPaint(); } } catch(e){} }
