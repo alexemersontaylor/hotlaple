@@ -171,6 +171,8 @@ body.vert #stage{--vw:min(100vw,calc(100vh * 9 / 16));top:0!important;bottom:0;l
 @media (max-height:500px){.foot{margin-top:8px}}
 .fullboard{display:block;text-align:center;font:700 14px Rubik,system-ui,-apple-system,sans-serif;color:#0b5cad;text-decoration:none;margin:-4px 0 14px}.fullboard:hover{text-decoration:underline}
 .ad.board{display:none;margin:6px 0 20px}.ad.board.live{display:block}.ad.board small{display:block;font:500 10px Rubik,system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#7b8f99;text-align:center;margin-bottom:4px}
+.starts{display:flex;align-items:center;gap:8px;margin:-2px 0 12px;font-size:14px;color:#5a6a74}.starts[hidden]{display:none}.starts b{color:var(--ink);font-variant-numeric:tabular-nums}
+.starts i{width:8px;height:8px;border-radius:50%;background:#2ee07a;box-shadow:0 0 0 3px rgba(46,224,122,.22);animation:pulse 2s infinite}@keyframes pulse{50%{box-shadow:0 0 0 6px rgba(46,224,122,0)}}
 .note{font-size:13px;color:#5a6a74;margin-top:14px;text-align:center}
 /* track review (owner only) */
 .card.wide{width:min(600px,100%)}
@@ -232,6 +234,7 @@ body.vert #stage{--vw:min(100vw,calc(100vh * 9 / 16));top:0!important;bottom:0;l
   <div class="logo">Hot<i>Laple</i></div>
   <p class="sub">A new circuit every day. One lap. Fastest time wins.</p>
   <div class="mapinfo"><div><b id="sMap"></b><span id="sInfo"></span></div><div><b id="sBest">--</b><span>Your best today</span></div></div>
+  <p class="starts" id="startsLine" hidden></p>
   <div class="driver" id="driverBox"><div class="dhead"><label for="nameIn2">Your driver name</label><span class="dnote" id="dNote">Shown on the leaderboard</span></div>
     <form class="dform" id="nameForm2"><input id="nameIn2" maxlength="16" autocomplete="nickname" autocapitalize="words" spellcheck="false" placeholder="Pick a name" enterkeyhint="done"><button class="nbtn y" id="nameBtn2">Save</button></form>
     <p class="derr" id="dErr2"></p></div>
@@ -995,7 +998,7 @@ let countT = 0, holdT = 1;
 function startRace(){
   audioInit();
   for (const o of document.querySelectorAll('.overlay')) o.classList.remove('on');
-  resetRace(); S.phase = 'count'; countT = 0; holdT = .4 + Math.random() * 1.6; BEST.tries++; store.set(SKEY, BEST);
+  resetRace(); S.phase = 'count'; countT = 0; holdT = .4 + Math.random() * 1.6; BEST.tries++; store.set(SKEY, BEST); startsPing();
   $('lights').classList.add('on'); lightsUpdate.last = 0;
 }
 function lightsUpdate(){
@@ -1062,6 +1065,17 @@ async function saveName(raw, inp, err, btn){
       const pref = LB.db.collection('ghosts').doc(LB.uid), p2 = await pref.get(); if (p2.exists) await pref.set({ ...p2.data(), name: NAME }); } catch(_){} }
 }
 const LB = { mode: API_URL ? 'api' : 'local', db: null, uid: null, last: null };
+// races started today: a public count everyone sees on the home card and the leaderboard
+const STARTS = { n: null };
+function startsPaint(){
+  const el = $('startsLine'); if (STARTS.n == null || PAST || PREVIEW){ el.hidden = true; return; }
+  el.hidden = false; el.innerHTML = `<i></i><span><b>${STARTS.n.toLocaleString()}</b> race${STARTS.n === 1 ? '' : 's'} started today</span>`;
+  if (LB.last) $('eTotal').textContent = LB.last.total.toLocaleString() + (LB.last.total === 1 ? ' driver' : ' drivers') + ' · ' + STARTS.n.toLocaleString() + ' races';
+}
+async function startsFetch(){ if (!API_URL || PAST || PREVIEW) return; try { const r = await tmo(fetch(`${API_URL}/starts?game=${GAME}&day=${encodeURIComponent(SEEDKEY)}`), 6000); if (r.ok){ STARTS.n = Math.max(STARTS.n || 0, (await r.json()).n | 0); startsPaint(); } } catch(e){} }
+function startsPing(){ if (!API_URL || PAST || PREVIEW) return; STARTS.n = (STARTS.n || 0) + 1; startsPaint();
+  try { fetch(`${API_URL}/start`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ game: GAME, day: SEEDKEY }), keepalive: true }).catch(() => {}); } catch(e){} }
+startsFetch(); setInterval(() => { if (!document.hidden && S.phase !== 'race' && S.phase !== 'count') startsFetch(); }, 45000);
 (async () => { if (API_URL || !(window.claude && claude.use)) return; try { const db = await claude.use('db'), user = await claude.use('user'); const uid = user ? await user.id() : null; if (db && uid){ LB.db = db; LB.uid = uid; LB.mode = 'claude'; if ($('endO').classList.contains('on')) refreshBoard(); } } catch(e){} })();
 function withTimeout(p, ms){ return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]); }
 async function lbSubmit(time){
@@ -1105,7 +1119,7 @@ async function refreshBoard(){
   if (!res.top.length){ const li = document.createElement('li'); li.className = 'msg2'; li.textContent = 'No times yet today. Be the first!'; list.append(li); }
   let pr = 0; res.top.forEach((x, i) => { pr = i > 0 && x.time === res.top[i-1].time ? pr : i + 1; list.append(row(pr, x)); });
   if (res.rank && res.rank > res.top.length){ const g = document.createElement('li'); g.className = 'gap'; g.textContent = '⋯'; list.append(g); list.append(row(res.rank, res.meRow || { name: NAME, time: BEST.time, me: true })); }
-  $('eTotal').textContent = res.total.toLocaleString() + (res.total === 1 ? ' driver' : ' drivers');
+  $('eTotal').textContent = res.total.toLocaleString() + (res.total === 1 ? ' driver' : ' drivers') + (STARTS.n != null && !PAST ? ' · ' + STARTS.n.toLocaleString() + ' races' : '');
   if (res.rank){ $('eRank').textContent = '#' + res.rank.toLocaleString(); $('eRankSub').textContent = `of ${res.total.toLocaleString()} · top ${Math.max(1, Math.ceil(res.rank / res.total * 100))}%`; } else { $('eRank').textContent = '#–'; $('eRankSub').textContent = BEST.time == null ? 'Finish a lap to rank' : 'Global rank'; }
   if (res.total >= 5) boardAd();   // the ad only appears once the leaderboard has real content in it
   LB.last = res; const me = list.querySelector('.me'); if (me) me.scrollIntoView({ block: 'nearest' });

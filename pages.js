@@ -326,7 +326,7 @@ ${days.length ? `<table><thead><tr><th>Day</th><th>Drivers</th><th>Winner</th><t
 `, site, '/results');
 }
 
-export function resultsDay(site, day, runs, today) {
+export function resultsDay(site, day, runs, today, races = 0) {
   if (!runs.length) return null;
   const live = day === today, n = runs.length, best = runs[0].time, T = runs.map(r => r.time);
   const rows = runs.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.name)}</td><td class="t">${fmtT(r.time)}</td><td>${i ? '+' + (r.time - best).toFixed(3) : ''}</td></tr>`).join('');
@@ -340,6 +340,7 @@ export function resultsDay(site, day, runs, today) {
 <h2>Race stats</h2>
 <ul>
 <li><b>Drivers:</b> ${n}</li>
+${races ? `<li><b>Races started:</b> ${races.toLocaleString()}${live ? ' so far' : ''}, about ${(races / n).toFixed(1)} per driver</li>` : ''}
 <li><b>Fastest lap:</b> ${fmtT(best)} by ${esc(runs[0].name)}</li>
 <li><b>Typical lap:</b> ${fmtT(med)} (the median: half the field was faster, half slower)</li>
 <li><b>Within a second of the leader:</b> ${within1} driver${within1 === 1 ? '' : 's'}</li>
