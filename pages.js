@@ -3,7 +3,7 @@
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-const NAV = [['/', 'Play'], ['/about', 'How to play'], ['/guides', 'Guides'], ['/results', 'Results'], ['/contact', 'Contact']];
+const NAV = [['/', 'Play'], ['/about', 'How to play'], ['/guides', 'Guides'], ['/results', 'Leaderboard'], ['/contact', 'Contact']];
 // ads: only pages that are mostly the site's own written content load Google's ad code (AdSense: no ads on screens without publisher content).
 // Every page keeps the verification tag, which shows no ads.
 function shell(title, desc, body, site, path, ads = false) {
@@ -327,18 +327,35 @@ ${days.length ? `<table><thead><tr><th>Day</th><th>Drivers</th><th>Winner</th><t
 
 export function resultsDay(site, day, runs, today) {
   if (!runs.length) return null;
-  const best = runs[0].time, rows = runs.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.name)}</td><td class="t">${fmtT(r.time)}</td><td>${i ? '+' + (r.time - best).toFixed(3) : ''}</td></tr>`).join('');
-  const gap = runs.length > 1 ? (runs[1].time - best) : null;
-  const summary = runs.length === 1
+  const live = day === today, n = runs.length, best = runs[0].time, T = runs.map(r => r.time);
+  const rows = runs.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.name)}</td><td class="t">${fmtT(r.time)}</td><td>${i ? '+' + (r.time - best).toFixed(3) : ''}</td></tr>`).join('');
+  const med = n % 2 ? T[(n - 1) / 2] : (T[n / 2 - 1] + T[n / 2]) / 2, within1 = T.filter(t => t - best <= 1).length, top10 = T[Math.min(9, n - 1)] - best;
+  const gap = n > 1 ? T[1] - best : null;
+  const closeness = gap == null ? '' : gap < 0.1 ? 'an incredibly tight fight at the top' : gap < 0.5 ? 'a close battle for first' : gap < 1.5 ? 'a clear but catchable lead' : 'a dominant lap';
+  const summary = n === 1
     ? `${esc(runs[0].name)} was the only driver to set a time, with a ${fmtT(best)}.`
-    : `${esc(runs[0].name)} ${day === today ? 'leads' : 'won'} with a ${fmtT(best)}, ${gap.toFixed(3)} seconds ahead of ${esc(runs[1].name)}. ${runs.length} drivers ${day === today ? 'have set' : 'set'} a time.`;
-  return shell(`Results for ${longDay(day)}`, `The HotLaple leaderboard for ${longDay(day)}: ${runs.length} drivers, fastest lap ${fmtT(best)} by ${runs[0].name}.`, `
+    : `${esc(runs[0].name)} ${live ? 'leads' : 'won'} with a ${fmtT(best)}, ${gap.toFixed(3)} seconds ahead of ${esc(runs[1].name)}: ${closeness}. ${n} drivers ${live ? 'have set' : 'set'} a time${live ? ' so far' : ''}.`;
+  const stats = n < 3 ? '' : `
+<h2>Race stats</h2>
+<ul>
+<li><b>Drivers:</b> ${n}</li>
+<li><b>Fastest lap:</b> ${fmtT(best)} by ${esc(runs[0].name)}</li>
+<li><b>Typical lap:</b> ${fmtT(med)} (the median: half the field was faster, half slower)</li>
+<li><b>Within a second of the leader:</b> ${within1} driver${within1 === 1 ? '' : 's'}</li>
+${n >= 10 ? `<li><b>Gap from 1st to 10th:</b> ${top10.toFixed(3)} seconds</li>` : ''}
+</ul>
+<h2>What the numbers say</h2>
+<p>${within1 > 2 ? `With ${within1} drivers inside a second of the top time, this circuit rewarded consistency: small mistakes decided the order.` : `Only ${within1 === 1 ? 'the leader was' : within1 + ' drivers were'} within a second of the top time, so the fastest lap stood out from the field.`}
+The gap between the winner and a typical lap was ${(med - best).toFixed(2)} seconds${med - best > 3 ? ', which usually comes down to braking points and getting a clean exit from the slowest corners' : ', a sign that most drivers found a similar line'}.
+If you raced this track and want to find time, the guides on <a href="/guides/faster-lap">setting a faster lap</a> and <a href="/guides/racing-line">the racing line</a> cover where most drivers lose it.</p>`;
+  return shell(`${live ? 'Live leaderboard' : 'Results'}: ${longDay(day)}`, `The HotLaple leaderboard for ${longDay(day)}: ${n} drivers, fastest lap ${fmtT(best)} by ${runs[0].name}.`, `
 <p class="meta"><a href="/results">All results</a></p>
-<h1>${esc(longDay(day))}</h1>
-<p class="lede">${summary}${day === today ? ' The leaderboard is still open until midnight US Central time.' : ''}</p>
+<h1>${live ? 'Today\'s leaderboard' : esc(longDay(day))}</h1>
+<p class="lede">${live ? esc(longDay(day)) + '. ' : ''}${summary}${live ? ' The leaderboard stays open until midnight US Central time.' : ''}</p>
 <table><thead><tr><th>#</th><th>Driver</th><th>Lap</th><th>Gap</th></tr></thead><tbody>${rows}</tbody></table>
-<p>${day === today ? 'Think you can beat it? <a href="/">Race today\'s track</a>.' : 'You can still practise this day\'s circuit from the <b>Past tracks</b> button for a week after it ran. <a href="/">Play HotLaple</a>.'}</p>
-`, site, '/results/' + day);
+${stats}
+<p>${live ? 'Think you can beat it? <a href="/">Race today\'s track</a>.' : 'You can still practise this day\'s circuit from the <b>Past tracks</b> button for a week after it ran. <a href="/">Play HotLaple</a>.'}</p>
+`, site, '/results/' + day, n >= 5);
 }
 
 export function contactPage(site) {

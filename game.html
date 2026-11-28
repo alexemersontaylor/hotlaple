@@ -169,6 +169,8 @@ body.vert #stage{--vw:min(100vw,calc(100vh * 9 / 16));top:0!important;bottom:0;l
 @media (min-width:1200px){.ad.banner{display:none}}
 .foot{margin:14px 0 0;text-align:center;font-size:12px;color:#7b8f99}.foot a{color:#5a6a74;text-decoration:none}.foot a:hover{text-decoration:underline}
 @media (max-height:500px){.foot{margin-top:8px}}
+.fullboard{display:block;text-align:center;font:700 14px Rubik,system-ui,-apple-system,sans-serif;color:#0b5cad;text-decoration:none;margin:-4px 0 14px}.fullboard:hover{text-decoration:underline}
+.ad.board{display:none;margin:6px 0 20px}.ad.board.live{display:block}.ad.board small{display:block;font:500 10px Rubik,system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#7b8f99;text-align:center;margin-bottom:4px}
 .note{font-size:13px;color:#5a6a74;margin-top:14px;text-align:center}
 /* track review (owner only) */
 .card.wide{width:min(600px,100%)}
@@ -263,6 +265,8 @@ body.vert #stage{--vw:min(100vw,calc(100vh * 9 / 16));top:0!important;bottom:0;l
     <form class="dform" id="nameForm"><input id="nameIn" maxlength="16" autocomplete="nickname" autocapitalize="words" spellcheck="false" placeholder="Pick a name" enterkeyhint="done"><button class="nbtn y" id="nameBtn">Save</button></form>
     <p class="derr" id="dErr1"></p></div>
     <div class="board"><div class="bhead"><span id="bTitle">Global ranking · today</span><span id="eTotal"></span></div><ol id="eList"></ol></div>
+    <a class="fullboard" id="fullBoard" href="https://hotlaple.fun/results" target="_blank" rel="noopener">Full leaderboard and race stats</a>
+    <div class="ad board" id="boardAd"></div>
     <button class="go" id="againBtn">Race again</button>
     <button class="go alt" id="shareBtn">Copy result</button>
     <p class="note">New circuit in <b id="eCount">--:--:--</b></p>
@@ -298,7 +302,7 @@ const LAUNCH = '2026-11-26', ZONE = 'America/Chicago', LAPS = 1;
 // Leaderboard server for your own site (see server/worker.js). Blank = Claude preview store or local-only.
 const API_URL = '', GAME = 'gridline';
 // Ads: your AdSense publisher id and slot ids. Blank = placeholders.
-const ADSENSE_CLIENT = '', AD_SLOTS = { left: '', right: '', top: '', bottom: '' };
+const ADSENSE_CLIENT = '', AD_SLOTS = { left: '', right: '', top: '', bottom: '', board: '' };
 
 /* ================= helpers ================= */
 const $ = id => document.getElementById(id);
@@ -1083,6 +1087,7 @@ async function openRank(submit){
   $('eLaps').innerHTML = S.phase === 'done' && LAPS === 1 ? (S.secs[0] || []).map((t2, k) => `<span>Sector ${k+1} <b class="${BEST.sec[k] != null && Math.abs(t2 - BEST.sec[k]) < 1e-6 ? 'p' : ''}">${t2.toFixed(3)}</b></span>`).join(' · ') + (S.hits ? ` · <span>${S.hits} wall hit${S.hits > 1 ? 's' : ''}</span>` : ' · <span>Clean lap</span>') : S.phase === 'done' ? S.laps.map((l, k) => `<span>Lap ${k+1} <b class="${l === Math.min(...S.laps) ? 'p' : ''}">${fmt(l)}</b></span>`).join(' · ') + (S.hits ? ` · <span>${S.hits} wall hit${S.hits > 1 ? 's' : ''}</span>` : ' · <span>Clean race</span>') : (LAPS > 1 && BEST.lap != null ? `<span>Fastest lap today <b>${fmt(BEST.lap)}</b></span>` : '');
   $('eGoals').innerHTML = [['Gold', GOALS.gold], ['Silver', GOALS.silver], ['Bronze', GOALS.bronze]].map(([n, g]) => `<span class="${BEST.time != null && BEST.time <= g ? 'hit' : ''}">${n} ${fmt(g)}</span>`).join('');
   $('bTitle').textContent = PAST ? `Rankings · ${dayLabel(KEY)}` : 'Global ranking · today'; $('boardBtn').textContent = PAST ? `${dayLabel(KEY)} rankings` : 'Today\'s rankings';
+  $('fullBoard').href = 'https://hotlaple.fun/results/' + KEY.slice(0, 10);
   paintName(); $('endO').classList.add('on'); countdown();
   if (submit && !PREVIEW && BEST.time != null){ try { await lbSubmit(BEST.time); } catch(e){ if (e && e.taken){ store.set('gl:named', false); paintName(); $('dErr1').textContent = `"${NAME}" is taken. Pick another name to show up in the rankings.`; $('dErr1').classList.add('on'); } } }
   refreshBoard();
@@ -1102,6 +1107,7 @@ async function refreshBoard(){
   if (res.rank && res.rank > res.top.length){ const g = document.createElement('li'); g.className = 'gap'; g.textContent = '⋯'; list.append(g); list.append(row(res.rank, res.meRow || { name: NAME, time: BEST.time, me: true })); }
   $('eTotal').textContent = res.total.toLocaleString() + (res.total === 1 ? ' driver' : ' drivers');
   if (res.rank){ $('eRank').textContent = '#' + res.rank.toLocaleString(); $('eRankSub').textContent = `of ${res.total.toLocaleString()} · top ${Math.max(1, Math.ceil(res.rank / res.total * 100))}%`; } else { $('eRank').textContent = '#–'; $('eRankSub').textContent = BEST.time == null ? 'Finish a lap to rank' : 'Global rank'; }
+  if (res.total >= 5) boardAd();   // the ad only appears once the leaderboard has real content in it
   LB.last = res; const me = list.querySelector('.me'); if (me) me.scrollIntoView({ block: 'nearest' });
 }
 $('nameForm').addEventListener('submit', e => { e.preventDefault(); saveName($('nameIn').value, $('nameIn'), $('dErr1'), $('nameBtn')); });
@@ -1110,7 +1116,13 @@ for (const [inp, err] of [['nameIn', 'dErr1'], ['nameIn2', 'dErr2']]) $(inp).add
 paintName();
 $('closeRank').onclick = () => { $('endO').classList.remove('on'); if (S.phase !== 'race' && S.phase !== 'count') $('startO').classList.add('on'); };
 $('boardBtn').onclick = () => openRank(false);
-let adsLoaded = false;
+let adsLoaded = false, boardAdDone = false;
+function boardAd(){
+  if (!ADSENSE_CLIENT || !AD_SLOTS.board || boardAdDone) return; boardAdDone = true; fillAds();
+  const el = $('boardAd'), lab = document.createElement('small'), ins = document.createElement('ins'); lab.textContent = 'Advertisement';
+  ins.className = 'adsbygoogle'; ins.style.display = 'block'; ins.dataset.adClient = ADSENSE_CLIENT; ins.dataset.adSlot = AD_SLOTS.board; ins.dataset.adFormat = 'auto'; ins.dataset.fullWidthResponsive = 'true';
+  el.append(lab, ins); el.classList.add('live'); try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch(e){}
+}
 function fillAds(){
   if (!ADSENSE_CLIENT || adsLoaded) return; adsLoaded = true;
   if (!document.querySelector('script[src*="adsbygoogle.js"]')){ const sc = document.createElement('script'); sc.async = true; sc.crossOrigin = 'anonymous'; sc.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=' + encodeURIComponent(ADSENSE_CLIENT); document.head.append(sc); }
