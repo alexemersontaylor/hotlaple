@@ -43,3 +43,7 @@ CREATE TABLE IF NOT EXISTS names (
   PRIMARY KEY (game, lname)
 );
 CREATE INDEX IF NOT EXISTS names_player ON names (game, player);
+
+-- visitor counter: one row per visitor per day (vid is a one-way daily code, no cookies), and page views per page per day
+CREATE TABLE IF NOT EXISTS visits (day TEXT NOT NULL, vid TEXT NOT NULL, country TEXT NOT NULL DEFAULT '??', mobile INTEGER NOT NULL DEFAULT 0, path TEXT NOT NULL DEFAULT '/', ts INTEGER NOT NULL, PRIMARY KEY (day, vid));
+CREATE TABLE IF NOT EXISTS pageviews (day TEXT NOT NULL, path TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, path));

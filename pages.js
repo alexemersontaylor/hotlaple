@@ -115,6 +115,7 @@ export function privacyPage(site) {
 
 <h2>What we store on our server</h2>
 <p>When you finish a lap, we store your random player ID, the driver name you chose, the day, your lap time, and a recording of your car's path around the track (so others can watch it or race it as a ghost). Driver names and lap times are public on the leaderboard, so don't use your real name if you'd rather not. Like nearly every website, our hosting provider (Cloudflare) briefly processes your IP address to deliver the site and protect it from abuse.</p>
+<p>To count visitors, our server turns your network address and browser type into a one-way code that changes every day, and stores that code with the page you opened, your country and whether you're on a phone. It uses no cookies, can't be turned back into your address, and is only used to see how many people visit.</p>
 <p>We don't sell this information. To have your laps and name removed, ${contactLine(site)} with your driver name.</p>
 
 <h2>Advertising</h2>

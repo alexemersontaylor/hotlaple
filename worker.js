@@ -49,6 +49,59 @@ async function claimName(env, game, player, name) {
   return 'ok';
 }
 
+// ===== Visitor counter: no cookies. A visitor is a one-way code made from their network address, browser and the date,
+// salted with the secret admin key, so it can't be turned back into who they are and it changes every day.
+const BOT = /bot|crawl|spider|slurp|preview|facebookexternalhit|embedly|whatsapp|telegram|discord|curl|wget|python|headless|lighthouse|mediapartners|adsbot/i;
+const PAGEPATH = p => p === '/index.html' ? '/' : /^\/results\/\d{4}-\d{2}-\d{2}$/.test(p) ? '/results/(day)' : p.slice(0, 60);
+async function countVisit(req, env, url) {
+  const ua = req.headers.get('user-agent') || '';
+  if (!ua || BOT.test(ua) || url.pathname === '/stats' || /\.(txt|xml|json|ico|png|js|css)$/.test(url.pathname)) return;
+  const day = dayIn(ZONE), ip = req.headers.get('cf-connecting-ip') || '';
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode([ip, ua, day, env.ADMIN_KEY || 'hotlaple'].join('|')));
+  const vid = [...new Uint8Array(buf)].slice(0, 10).map(b => b.toString(16).padStart(2, '0')).join('');
+  const country = (req.cf && req.cf.country) || '??', mobile = /Mobi|Android|iPhone|iPad/i.test(ua) ? 1 : 0, path = PAGEPATH(url.pathname);
+  await env.DB.batch([
+    env.DB.prepare(`INSERT OR IGNORE INTO visits (day, vid, country, mobile, path, ts) VALUES (?1, ?2, ?3, ?4, ?5, ?6)`).bind(day, vid, country, mobile, path, Date.now()),
+    env.DB.prepare(`INSERT INTO pageviews (day, path, n) VALUES (?1, ?2, 1) ON CONFLICT(day, path) DO UPDATE SET n = n + 1`).bind(day, path),
+  ]);
+}
+function statsPage() {
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Visitors · HotLaple</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#121a20;font:16px/1.5 Rubik,system-ui,-apple-system,sans-serif}header{background:#0b1014;padding:14px 20px}header a{color:#fff;text-decoration:none;font:900 24px/1 system-ui;font-style:italic}header a i{background:#ffcc00;color:#121a20;padding:0 6px;border-radius:6px;margin-left:2px}
+main{max-width:900px;margin:0 auto;padding:24px 16px 48px}h1{margin:0 0 4px;font-size:28px}.sub{color:#5a6a74;margin:0 0 18px}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:18px}
+.tile{background:#fff;border-radius:14px;padding:14px 16px;box-shadow:0 1px 0 #e3e9ed}.tile b{display:block;font-size:30px;font-variant-numeric:tabular-nums;line-height:1.1}.tile span{color:#5a6a74;font-size:13px}
+.box{background:#fff;border-radius:14px;padding:16px;box-shadow:0 1px 0 #e3e9ed;margin-bottom:14px}.box h2{font-size:16px;margin:0 0 10px}.bars{display:flex;align-items:flex-end;gap:3px;height:140px}.bars div{flex:1;background:#ffcc00;border-radius:4px 4px 0 0;min-height:2px;position:relative}
+.bars div:hover{background:#e0b400}.lab{display:flex;justify-content:space-between;color:#5a6a74;font-size:12px;margin-top:6px}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{text-align:left;padding:6px 4px;border-bottom:1px solid #eef2f4;font-size:14px}th{color:#5a6a74;font-weight:600}td.n{text-align:right}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}.err{background:#fff3f2;color:#9b2c22;padding:12px 14px;border-radius:12px}button{font:inherit;font-weight:700;border:0;border-radius:10px;background:#ffcc00;padding:10px 16px;cursor:pointer}</style></head>
+<body><header><a href="/">Hot<i>Laple</i></a></header><main><h1>Visitors</h1><p class="sub">Only you can see this page. Counted without cookies; bots are left out. Times are US Central.</p><div id="out">Loading…</div></main>
+<script>
+const out = document.getElementById('out'), esc = s => String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+function key(reset){ let k = ''; try { k = JSON.parse(localStorage.getItem('gl:admin') || '""'); } catch(e){} if (!k || reset){ k = (prompt('Enter your HotLaple admin key') || '').trim(); if (k) localStorage.setItem('gl:admin', JSON.stringify(k)); } return k; }
+async function load(reset){
+  const k = key(reset); if (!k){ out.innerHTML = '<p class="err">You need your admin key to see visitor numbers.</p><button onclick="load(true)">Enter key</button>'; return; }
+  const r = await fetch('/stats.json', { headers: { 'x-admin-key': k } });
+  if (r.status === 403){ localStorage.removeItem('gl:admin'); out.innerHTML = '<p class="err">That key didn\\'t work.</p><button onclick="load(true)">Try again</button>'; return; }
+  const d = await r.json(), t = d.days.find(x => x.day === d.today) || { visitors: 0, views: 0, players: 0 };
+  const last7 = d.days.slice(0, 7).reduce((a, x) => a + x.visitors, 0), mob = d.devices.find(x => x.mobile === 1), all = d.devices.reduce((a, x) => a + x.visitors, 0);
+  const series = [...Array(30)].map((_, i) => { const dt = new Date(d.today + 'T12:00:00Z'); dt.setUTCDate(dt.getUTCDate() - 29 + i); const k = dt.toISOString().slice(0, 10); return d.days.find(x => x.day === k) || { day: k, visitors: 0, views: 0, players: 0 }; });
+  const mx = Math.max(1, ...series.map(x => x.visitors)), lbl = k => new Date(k + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  out.innerHTML = '<div class="tiles">'
+    + '<div class="tile"><b>' + t.visitors + '</b><span>visitors today</span></div>'
+    + '<div class="tile"><b>' + t.views + '</b><span>page views today</span></div>'
+    + '<div class="tile"><b>' + t.players + '</b><span>finished a lap today</span></div>'
+    + '<div class="tile"><b>' + last7 + '</b><span>visits, last 7 days</span></div>'
+    + '<div class="tile"><b>' + d.totalVisits + '</b><span>visits since ' + (d.since ? lbl(d.since) : 'today') + '</span></div>'
+    + '<div class="tile"><b>' + d.totalPlayers + '</b><span>players, all time</span></div></div>'
+    + '<div class="box"><h2>Visitors per day, last 30 days</h2><div class="bars">' + series.map(x => '<div title="' + lbl(x.day) + ': ' + x.visitors + ' visitors, ' + x.views + ' views, ' + x.players + ' players" style="height:' + (x.visitors / mx * 100) + '%"></div>').join('') + '</div><div class="lab"><span>' + lbl(series[0].day) + '</span><span>' + lbl(series[29].day) + '</span></div></div>'
+    + '<div class="two"><div class="box"><h2>Top pages, last 7 days</h2><table><tr><th>Page</th><th class="n">Views</th></tr>' + d.pages.map(x => '<tr><td>' + esc(x.path === '/' ? '/ (the game)' : x.path) + '</td><td class="n">' + x.views + '</td></tr>').join('') + '</table></div>'
+    + '<div class="box"><h2>Countries, last 7 days</h2><table><tr><th>Country</th><th class="n">Visitors</th></tr>' + d.countries.map(x => '<tr><td>' + esc(x.country === '??' ? 'Unknown' : (new Intl.DisplayNames(['en'], { type: 'region' }).of(x.country) || x.country)) + '</td><td class="n">' + x.visitors + '</td></tr>').join('') + '</table>'
+    + '<p class="sub" style="margin:12px 0 0">' + (all ? Math.round((mob ? mob.visitors : 0) / all * 100) + '% on phones or tablets' : '') + '</p></div></div>'
+    + '<div class="box"><h2>Day by day</h2><table><tr><th>Day</th><th class="n">Visitors</th><th class="n">Page views</th><th class="n">Finished a lap</th></tr>' + d.days.map(x => '<tr><td>' + lbl(x.day) + '</td><td class="n">' + x.visitors + '</td><td class="n">' + x.views + '</td><td class="n">' + x.players + '</td></tr>').join('') + '</table></div>';
+}
+load().catch(() => { out.innerHTML = '<p class="err">Couldn\\'t load the numbers. Try again in a moment.</p>'; });
+</script></body></html>`;
+}
+
 let LIVE = null;
 function livePage() {
   if (LIVE) return LIVE;
@@ -64,13 +117,32 @@ function livePage() {
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     // one home: www and the old workers.dev link both go to https://hotlaple.fun (308 keeps POSTs working)
     if (url.hostname === 'www.hotlaple.fun' || url.hostname.endsWith('.workers.dev')) {
       return Response.redirect('https://hotlaple.fun' + url.pathname + url.search, req.method === 'GET' || req.method === 'HEAD' ? 301 : 308);
     }
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors(req) });
+    if (req.method === 'GET' && (req.headers.get('accept') || '').includes('text/html') && env.DB && ctx) ctx.waitUntil(countVisit(req, env, url).catch(() => {}));
+    if (req.method === 'GET' && url.pathname === '/stats') return new Response(statsPage(), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+    if (req.method === 'GET' && url.pathname === '/stats.json') {
+      if (!env.ADMIN_KEY || req.headers.get('x-admin-key') !== env.ADMIN_KEY) return json(req, { error: 'not allowed' }, 403);
+      const today = dayIn(ZONE), from = dayIn(ZONE, -29), q = (sql, ...a) => env.DB.prepare(sql).bind(...a).all().then(x => x.results || []);
+      const [days, views, pages, countries, devices, players, total, totalPlayers] = await Promise.all([
+        q(`SELECT day, COUNT(*) AS visitors FROM visits WHERE day >= ?1 GROUP BY day ORDER BY day DESC`, from),
+        q(`SELECT day, SUM(n) AS views FROM pageviews WHERE day >= ?1 GROUP BY day`, from),
+        q(`SELECT path, SUM(n) AS views FROM pageviews WHERE day >= ?1 GROUP BY path ORDER BY views DESC LIMIT 12`, dayIn(ZONE, -6)),
+        q(`SELECT country, COUNT(*) AS visitors FROM visits WHERE day >= ?1 GROUP BY country ORDER BY visitors DESC LIMIT 10`, dayIn(ZONE, -6)),
+        q(`SELECT mobile, COUNT(*) AS visitors FROM visits WHERE day >= ?1 GROUP BY mobile`, dayIn(ZONE, -6)),
+        q(`SELECT substr(day, 1, 10) AS day, COUNT(DISTINCT player) AS players FROM runs WHERE game = 'gridline' AND substr(day, 1, 10) >= ?1 GROUP BY 1`, from),
+        q(`SELECT COUNT(*) AS visits, MIN(day) AS since FROM visits`),
+        q(`SELECT COUNT(DISTINCT player) AS players FROM runs WHERE game = 'gridline'`),
+      ]);
+      const V = Object.fromEntries(views.map(x => [x.day, x.views])), P = Object.fromEntries(players.map(x => [x.day, x.players]));
+      return json(req, { today, since: total[0] && total[0].since, totalVisits: total[0] ? total[0].visits : 0, totalPlayers: totalPlayers[0] ? totalPlayers[0].players : 0,
+        days: days.map(d => ({ day: d.day, visitors: d.visitors, views: V[d.day] || 0, players: P[d.day] || 0 })), pages, countries, devices });
+    }
     if (req.method === 'GET') {
       const html = h => new Response(h, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' } });
       const text = t => new Response(t, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
