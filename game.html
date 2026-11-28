@@ -179,6 +179,25 @@ body.vert #stage{--vw:min(100vw,calc(100vh * 9 / 16));top:0!important;bottom:0;l
 .chip{display:inline-block;font:700 12px Rubik,system-ui,-apple-system,sans-serif;border-radius:99px;padding:3px 9px;background:#fff1c2;color:#6b5200}.chip.ok{background:#d9f7e4;color:#0d6b37}
 .rvb{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.rvb button{height:34px;border:0;border-radius:10px;padding:0 12px;font:700 13px Rubik,system-ui,-apple-system,sans-serif;background:#f0f3f5;color:var(--ink);cursor:pointer}.rvb button.y{background:var(--accent);color:var(--accentInk)}
 .prev{display:none;background:#121a20;color:#fff;border-radius:14px;padding:10px 12px;margin-bottom:12px}.prev b{font:700 14px Rubik,system-ui,-apple-system,sans-serif}.prev .rvb{margin-top:6px}.prev.on{display:block}
+/* touch controls: round buttons */
+.rbtn{position:relative;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:rgba(14,19,24,.5);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:inset 0 0 0 2.5px rgba(255,255,255,.22),0 6px 18px rgba(0,0,0,.2);color:#fff;touch-action:none;transition:transform .08s,background .08s}
+.rbtn svg{width:36%;height:36%;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.rbtn.on{transform:scale(.94);background:rgba(255,255,255,.28)}
+.rbtn.big{width:112px;height:112px}.rbtn.big svg{width:40%;height:40%}
+.rbtn.sm{width:58px;height:58px}.rbtn.sm svg{width:42%;height:42%}
+.rbtn.gas{width:112px;height:112px;background:rgba(46,170,110,.62);box-shadow:inset 0 0 0 2.5px rgba(160,255,200,.4),0 6px 18px rgba(0,0,0,.2)}
+.rbtn.brake{width:86px;height:86px;background:rgba(200,70,80,.55);box-shadow:inset 0 0 0 2.5px rgba(255,170,175,.4),0 6px 18px rgba(0,0,0,.2)}
+.rbtn.gas.on{background:rgba(46,200,120,.95)}.rbtn.brake.on{background:rgba(226,52,40,.95)}
+.pad.l{flex-direction:column;align-items:flex-start;gap:12px}
+.tmini{display:flex;flex-direction:column;gap:10px;padding-left:4px}
+.steerbtns{display:flex;align-items:center;gap:8px;touch-action:none}
+.sdot{width:12px;height:12px;border-radius:50%;background:rgba(255,255,255,.35);display:block}
+.pad.r{flex-direction:column;align-items:flex-end;gap:10px}.pad.r .rbtn.brake{margin-right:58px}
+@media (pointer:coarse){#recBtn,#restartBtn{display:none}
+  .dash{top:auto!important;right:auto!important;left:50%!important;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom))!important;text-align:center}.dash b{font-size:32px!important}.dash .gear{display:none}.tach{margin:5px auto 0;width:96px}}
+@media (pointer:coarse) and (orientation:portrait){.rbtn.big{width:min(96px,25vw);height:min(96px,25vw)}.rbtn.gas{width:min(96px,25vw);height:min(96px,25vw)}.rbtn.brake{width:min(74px,19vw);height:min(74px,19vw)}.pad.r .rbtn.brake{margin-right:min(48px,12vw)}.steerbtns{gap:4px}.sdot{width:9px;height:9px}.rbtn.sm{width:50px;height:50px}
+  .dash{bottom:calc(min(96px,25vw) + 36px + env(safe-area-inset-bottom))!important}}
+@media (max-height:500px){.rbtn.big,.rbtn.gas{width:92px;height:92px}.rbtn.brake{width:70px;height:70px}.pad.r .rbtn.brake{margin-right:46px}.rbtn.sm{width:46px;height:46px}.tmini{flex-direction:row}.pad.l,.pad.r{gap:8px}}
 </style>
 </head>
 <body>
@@ -202,8 +221,9 @@ body.vert #stage{--vw:min(100vw,calc(100vh * 9 / 16));top:0!important;bottom:0;l
   <div class="keys">W/↑ gas · S/↓ brake · A/D steer · R reset · F restart · C camera · G ghost · M sound · Esc home</div>
 </div>
 <div class="steer-area" id="steerArea" aria-hidden="true"></div>
-<div class="pad l"><div class="steer" id="steerZone" aria-label="Steering"><i class="rail"></i><i class="fill" id="steerFill"></i><i class="knob" id="steerKnob"></i><span>Steer</span></div></div>
-<div class="pad r"><button class="pedal brake" data-k="back" aria-label="Brake"><i></i><span>Brake</span></button><button class="pedal gas" data-k="gas" aria-label="Throttle"><i></i><span>Gas</span></button></div>
+<div class="pad l"><div class="tmini"><button class="rbtn sm" id="tRestart" aria-label="Restart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4"/><path d="M6 4h11l-2.2 4L17 12H6" fill="currentColor"/></svg></button><button class="rbtn sm" id="tReset" aria-label="Back on track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12a6.5 6.5 0 1 0 2-4.7"/><path d="M5 3.5v5h5" /></svg></button></div>
+<div class="steerbtns" id="steerZone" aria-label="Steering"><button class="rbtn big" data-s="l" aria-label="Steer left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 4.5v15L5 12z" fill="currentColor" stroke="none"/></svg></button><i class="sdot"></i><button class="rbtn big" data-s="r" aria-label="Steer right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4.5v15L19 12z" fill="currentColor" stroke="none"/></svg></button></div></div>
+<div class="pad r"><button class="rbtn brake" data-k="back" aria-label="Brake"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7.5h15L12 18z" fill="currentColor" stroke="none"/></svg></button><button class="rbtn gas" data-k="gas" aria-label="Gas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 16.5h15L12 6z" fill="currentColor" stroke="none"/></svg></button></div>
 
 <div class="overlay on" id="startO"><div class="card">
   <div class="prev" id="prevBar"><b id="prevTxt"></b><div class="rvb"><button id="pvOk">Approve</button><button id="pvNew">New track</button><button id="pvBack">Back to today</button></div></div>
@@ -1123,20 +1143,18 @@ addEventListener('blur', () => { for (const k in keys) keys[k] = 0; });
 for (const ev of ['gesturestart', 'gesturechange', 'dblclick']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
 document.addEventListener('touchmove', e => { if (!e.target.closest || !e.target.closest('.overlay.rank, .card')) e.preventDefault(); }, { passive: false });
 document.addEventListener('visibilitychange', () => { if (document.hidden){ for (const k in keys) keys[k] = 0; for (const b of document.querySelectorAll('.pad button')) b.classList.remove('on'); } else if (AC && AC.state === 'suspended') AC.resume(); });
-for (const b of document.querySelectorAll('.pad button')){ const k = b.dataset.k; const on = e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch(_){} audioInit(); setKey(k, 1); b.classList.add('on'); }, off = e => { e.preventDefault(); setKey(k, 0); b.classList.remove('on'); };
+for (const b of document.querySelectorAll('.pad button[data-k]')){ const k = b.dataset.k; const on = e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch(_){} audioInit(); setKey(k, 1); b.classList.add('on'); }, off = e => { e.preventDefault(); setKey(k, 0); b.classList.remove('on'); };
   b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('pointerleave', off); }
-{ // steering: touch the bar itself (it follows your thumb), or put your thumb down anywhere in the bottom-left area and slide, like a joystick
-  const z = $('steerZone'), area = $('steerArea'), kn = $('steerKnob'), fl = $('steerFill'); let id = null, mode = 'abs', x0 = 0, cap = null;
-  const show = v => { const half = z.getBoundingClientRect().width / 2 - 34; kn.style.transform = `translateX(${v * half}px)`; fl.style.width = Math.abs(v * half) + 'px'; fl.style.marginLeft = (v < 0 ? v * half : 0) + 'px'; };
-  const set = e => { const r = z.getBoundingClientRect(), half = r.width / 2 - 34;
-    let v = mode === 'abs' ? (e.clientX - (r.left + r.width/2)) / half : (e.clientX - x0) / Math.max(56, half * .75);   // joystick: about two thumb-widths of travel for full lock
-    v = clamp(v, -1, 1); show(v); if (Math.abs(v) < .06) v = 0; v = Math.sign(v) * Math.pow(Math.abs(v), 1.3); keys.left = Math.max(0, -v); keys.right = Math.max(0, v); };
-  const start = (el, e) => { if (id !== null) return; e.preventDefault(); const r = z.getBoundingClientRect(), onBar = e.clientX >= r.left - 12 && e.clientX <= r.right + 12 && e.clientY >= r.top - 24 && e.clientY <= r.bottom + 12;
-    mode = onBar ? 'abs' : 'rel'; x0 = e.clientX; id = e.pointerId; cap = el; z.classList.add('on'); try { el.setPointerCapture(id); } catch(_){} audioInit(); set(e); };
-  const move = e => { if (e.pointerId === id){ e.preventDefault(); set(e); } };
-  const end = e => { if (e.pointerId !== id) return; id = null; cap = null; keys.left = keys.right = 0; kn.style.transform = ''; z.classList.remove('on'); fl.style.width = '0'; };
+{ // steering: two big round buttons. A thumb anywhere in the bottom-left area steers toward its side of the buttons, and sliding across switches direction
+  const z = $('steerZone'), area = $('steerArea'), bl = z.querySelector('[data-s="l"]'), br = z.querySelector('[data-s="r"]'); let id = null;
+  const set = e => { const r = z.getBoundingClientRect(), side = e.clientX < r.left + r.width / 2 ? -1 : 1; keys.left = side < 0 ? 1 : 0; keys.right = side > 0 ? 1 : 0; bl.classList.toggle('on', side < 0); br.classList.toggle('on', side > 0); };
+  const clear = () => { id = null; keys.left = keys.right = 0; bl.classList.remove('on'); br.classList.remove('on'); };
+  const start = (el, e) => { if (id !== null) return; e.preventDefault(); id = e.pointerId; try { el.setPointerCapture(id); } catch(_){} audioInit(); set(e); buzz(8); };
+  const move = e => { if (e.pointerId === id){ e.preventDefault(); const was = keys.left; set(e); if (was !== keys.left) buzz(6); } };
+  const end = e => { if (e.pointerId === id) clear(); };
   for (const el of [z, area]){ el.addEventListener('pointerdown', e => start(el, e)); el.addEventListener('pointermove', move); el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end); el.addEventListener('lostpointercapture', end); }
-  document.addEventListener('visibilitychange', () => { if (document.hidden){ id = null; keys.left = keys.right = 0; kn.style.transform = ''; fl.style.width = '0'; z.classList.remove('on'); } }); }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) clear(); });
+  $('tRestart').onclick = () => startRace(); $('tReset').onclick = () => recover(); }
 function toggleCam(){ camMode = (camMode + 1) % 3; store.set('gl:cam', camMode); toast(['TV chase cam', 'High chase cam', 'T-cam'][camMode]); }
 function toggleGhost(){ ghostOn = !ghostOn; $('ghostBtn').style.opacity = ghostOn ? 1 : .45; store.set('gl:ghost', ghostOn); toast(ghostOn ? 'Ghost on' : 'Ghost off'); }
 function toggleMute(){ muted = !muted; if (A) A.master.gain.value = muted ? 0 : .9; store.set('gl:mute', muted); $('muteBtn').style.opacity = muted ? .45 : 1; toast(muted ? 'Sound off' : 'Sound on'); }

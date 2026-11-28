@@ -62,7 +62,7 @@ export function aboutPage(site) {
 <h2>Controls</h2>
 <ul>
 <li><b>Computer:</b> <kbd>W</kbd> or <kbd>↑</kbd> gas, <kbd>S</kbd> or <kbd>↓</kbd> brake, <kbd>A</kbd> <kbd>D</kbd> or the arrow keys to steer. <kbd>R</kbd> puts you back on track, <kbd>F</kbd> restarts, <kbd>C</kbd> changes the camera, <kbd>G</kbd> toggles your ghost.</li>
-<li><b>Phone:</b> turn it sideways. Drag anywhere on the left half of the screen to steer; the brake and gas pedals are on the right.</li>
+<li><b>Phone:</b> the left and right buttons at the bottom left steer (you can slide your thumb between them), the green button is gas and the red one is brake. The flag restarts your lap and the arrow puts you back on track.</li>
 </ul>
 
 <h2>Racing tips</h2>
