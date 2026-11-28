@@ -4,9 +4,11 @@
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 const NAV = [['/', 'Play'], ['/about', 'How to play'], ['/guides', 'Guides'], ['/results', 'Results'], ['/contact', 'Contact']];
-function shell(title, desc, body, site, path) {
+// ads: only pages that are mostly the site's own written content load Google's ad code (AdSense: no ads on screens without publisher content).
+// Every page keeps the verification tag, which shows no ads.
+function shell(title, desc, body, site, path, ads = false) {
   const head = site.adsenseClient
-    ? `<meta name="google-adsense-account" content="${esc(site.adsenseClient)}">\n<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${esc(site.adsenseClient)}" crossorigin="anonymous"></script>`
+    ? `<meta name="google-adsense-account" content="${esc(site.adsenseClient)}">` + (ads ? `\n<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${esc(site.adsenseClient)}" crossorigin="anonymous"></script>` : '')
     : '';
   const nav = NAV.map(([h, t]) => `<a href="${h}"${h !== '/' && path.startsWith(h) ? ' aria-current="page"' : ''}>${t}</a>`).join('');
   return `<!DOCTYPE html>
@@ -16,7 +18,7 @@ function shell(title, desc, body, site, path) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)} · HotLaple</title>
 <meta name="description" content="${esc(desc)}">
-<link rel="canonical" href="https://hotlaple.fun${esc(path)}">
+<link rel="canonical" href="https://hotlaple.fun${esc(path)}">${path === '/404' ? '\n<meta name="robots" content="noindex">' : ''}
 <meta property="og:title" content="${esc(title)} · HotLaple">
 <meta property="og:description" content="${esc(desc)}">
 <meta property="og:type" content="website">
@@ -96,7 +98,7 @@ export function aboutPage(site) {
 
 <h2>Who makes it</h2>
 <p>HotLaple is an independent game. Questions, bug reports or ideas: ${contactLine(site)}.</p>
-`, site, '/about');
+`, site, '/about', true);
 }
 
 export function privacyPage(site) {
@@ -294,7 +296,7 @@ export function guidesIndex(site) {
 <p class="lede">Short, practical guides to help you climb the daily leaderboard.</p>
 <ul class="cards">${GUIDES.map(g => `<li><a href="/guides/${g.slug}">${esc(g.title)}</a><p>${esc(g.desc)}</p></li>`).join('')}</ul>
 <p>New to the game? Start with <a href="/about">how to play</a>.</p>
-`, site, '/guides');
+`, site, '/guides', true);
 }
 
 export function guidePage(site, slug) {
@@ -306,7 +308,7 @@ export function guidePage(site, slug) {
 ${g.body}
 <h2>More guides</h2>
 <ul class="cards">${others.map(o => `<li><a href="/guides/${o.slug}">${esc(o.title)}</a><p>${esc(o.desc)}</p></li>`).join('')}</ul>
-`, site, '/guides/' + slug);
+`, site, '/guides/' + slug, true);
 }
 
 // ===== Results: built from the real leaderboard =====
