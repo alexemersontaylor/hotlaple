@@ -417,11 +417,14 @@ function planTrack(sk){
 }
 // elevation: one smooth field over the whole venue (so the track and the land agree) plus gentle rises and dips along the lap
 function heights(V, EPH, PX, PZ, DS, sk = ''){
-  const g3 = sk.slice(0, 10) >= GEN3_FROM, A = V.hills * 1.05 * (g3 ? 1.4 : 1), E = (x, z) => A * (.6*Math.sin(x*.0042 + EPH[0])*Math.cos(z*.005 + EPH[1]) + .4*Math.sin((x*.7 + z)*.0079 + EPH[2]));
-  const H = new Float32Array(N), roll = (1.8 + V.hills * .16) * (g3 ? 1.7 : 1), big = g3 ? 14 + V.hills * .4 : 0, c0 = EPH[1] / 6.2832;
-  for (let i=0;i<N;i++){ const t = i / N * Math.PI * 2, dp = ((i / N - c0 + 1.5) % 1) - .5;
-    H[i] = E(PX[i], PZ[i]) + roll * (.6*Math.sin(t*2 + EPH[0]*1.7) + .4*Math.sin(t*5 + EPH[2]*1.3)) + big * Math.exp(-dp * dp / (2 * .045 * .045)); }
+  const g3 = sk.slice(0, 10) >= GEN3_FROM, A = (g3 ? Math.max(V.hills, 8) * 2.1 : V.hills) * 1.05, E = (x, z) => A * (.6*Math.sin(x*.0042 + EPH[0])*Math.cos(z*.005 + EPH[1]) + .4*Math.sin((x*.7 + z)*.0079 + EPH[2]));
+  const H = new Float32Array(N), roll = (1.8 + V.hills * .16) * (g3 ? 2.6 : 1), big = g3 ? 24 + V.hills * .5 : 0, c0 = EPH[1] / 6.2832, c1 = (c0 + .45 + EPH[2] / 30) % 1;
+  for (let i=0;i<N;i++){ const t = i / N * Math.PI * 2, dp = ((i / N - c0 + 1.5) % 1) - .5, dq = ((i / N - c1 + 1.5) % 1) - .5;
+    H[i] = E(PX[i], PZ[i]) + roll * (.6*Math.sin(t*2 + EPH[0]*1.7) + .4*Math.sin(t*5 + EPH[2]*1.3)) + big * Math.exp(-dp * dp / (2 * .045 * .045)) - (g3 ? big * .7 * Math.exp(-dq * dq / (2 * .04 * .04)) : 0); }   // GEN3: one big hill and one deep dip
   for (let p=0;p<3;p++){ const c = H.slice(), w = Math.round(25/DS); for (let i=0;i<N;i++){ let s2 = 0; for (let k=-w;k<=w;k++) s2 += c[wi(i+k)]; H[i] = s2/(2*w+1); } }
+  if (g3){ // keep the steepest stretch drivable: no more than an 18% slope over 20 m
+    const w = Math.max(1, Math.round(20/DS)); let mg = 0, mean = 0; for (let i=0;i<N;i++){ mean += H[i] / N; mg = Math.max(mg, Math.abs(H[wi(i+w)] - H[i]) / (w*DS)); }
+    if (mg > .18){ const k = .18 / mg; for (let i=0;i<N;i++) H[i] = mean + (H[i] - mean) * k; } }
   return { H, E };
 }
 // the venue and seed for one day's track (sk = day, or day~variant once you've swapped it)
@@ -484,7 +487,7 @@ const CX = (minX+maxX)/2, CZ = (minZ+maxZ)/2, RAD = Math.max(maxX-minX, maxZ-min
 const EPH = [R()*6.28, R()*6.28, R()*6.28];
 const G3 = SEEDKEY.slice(0, 10) >= GEN3_FROM, { H, E } = heights(V, EPH, PX, PZ, DS, SEEDKEY), BANK = new Float32Array(N);
 // banking: the outside of each corner is raised (up to about 7 degrees on GEN3 tracks), and it adds grip while you turn into it
-for (let i=0;i<N;i++) BANK[i] = G3 ? clamp(SM[i] * 6.5, -.13, .13) : clamp(SM[i] * 2.5, -.035, .035);
+for (let i=0;i<N;i++) BANK[i] = G3 ? clamp(SM[i] * 8, -.17, .17) : clamp(SM[i] * 2.5, -.035, .035);
 
 // kerbs, gravel traps and runoff, per side (P: u > 0, Nn: u < 0). The outside of a left-hander (curvature > 0) is the u > 0 side.
 const KP = new Uint8Array(N), KN = new Uint8Array(N), GP = new Uint8Array(N), GN = new Uint8Array(N), RP = new Float32Array(N), RN = new Float32Array(N);
