@@ -293,6 +293,7 @@ body.vert #stage{--vw:min(100vw,calc(100vh * 9 / 16));top:0!important;bottom:0;l
   <p class="sub" id="rpSub"></p>
   <button class="go" id="rpPlay">Play replay</button>
   <button class="go alt" id="rpRec">Play and save as video</button>
+  <button class="go alt" id="rpClean">Save clean video (no graphics, for editing)</button>
   <div id="rpDone"></div>
   <button class="go" id="rpRival" style="display:none;margin-top:12px"></button>
   <button class="go alt" id="rpExit">Back to the game</button>
@@ -1370,7 +1371,7 @@ async function startReplayMode(pre){
   RPL.on = true; for (const o of document.querySelectorAll('.overlay')) o.classList.remove('on');
   $('hud').style.display = 'none'; for (const p of document.querySelectorAll('.pad')) p.style.display = 'none'; $('steerArea').style.display = 'none'; car.visible = false;
   if (RIVAL){ RIVAL.car.visible = false; RIVAL.tag.visible = false; } ghostCar.visible = false;
-  $('rpO').classList.add('on'); $('rpSub').textContent = `${V.gp} · ${dayLabel(KEY)} · loading every lap…`; $('rpPlay').disabled = $('rpRec').disabled = true;
+  $('rpO').classList.add('on'); $('rpSub').textContent = `${V.gp} · ${dayLabel(KEY)} · loading every lap…`; $('rpPlay').disabled = $('rpRec').disabled = $('rpClean').disabled = true;
   let data = pre || { total: 0, runs: [] }; if (!pre){ try { data = await replayRuns(DAYID, MOBILE ? 16 : 30); } catch(e){} }
   RPL.total = data.total; RPL.runs = data.runs.filter(r => r.g.length >= 16).sort((a, b) => a.time - b.time);
   if (!RPL.runs.length){ $('rpSub').textContent = `${V.gp} · ${dayLabel(KEY)} · no saved laps for this day yet.`; return; }
@@ -1380,7 +1381,7 @@ async function startReplayMode(pre){
   RPL.ref = RPL.runs[0]; RPL.end = Math.min(RPL.runs[RPL.runs.length - 1].time, RPL.ref.time + 22) + 2.5;
   $('rpSub').textContent = RPL.watch ? `${RPL.watch.name} · ${fmt(RPL.watch.time)} · ${V.gp}` : `${V.gp} · ${dayLabel(KEY)} · ${RPL.total} driver${RPL.total === 1 ? '' : 's'}${RPL.runs.length < RPL.total ? ` · showing the top ${RPL.runs.length}` : ''}`;
   if (RPL.watch){ $('rpO').querySelector('.logo').innerHTML = 'Lap<i>replay</i>'; const b = $('rpRival'); b.style.display = 'block'; b.textContent = `Race ${RPL.watch.name}'s ghost`; b.onclick = () => exitWatch(true); $('rpExit').textContent = 'Back to the leaderboard'; }
-  $('rpPlay').disabled = $('rpRec').disabled = false;
+  $('rpPlay').disabled = $('rpRec').disabled = $('rpClean').disabled = false;
 }
 function ghostAt(r, t){
   const o = r.pos, ft = clamp(t, 0, r.time), f = Math.min(r.n - 1.001, ft * 10), i0 = Math.floor(f), a = f - i0, g = r.g, b = i0 * 4, c = b + 4;
@@ -1392,9 +1393,9 @@ function ghostAt(r, t){
   return o;
 }
 function refTimeAt(p){ const r = RPL.ref; let lo = 0, hi = r.n - 1; if (p <= r.prog[0]) return 0; if (p >= r.prog[hi]) return r.time; while (hi - lo > 1){ const m = (lo + hi) >> 1; if (r.prog[m] < p) lo = m; else hi = m; } return (lo + (p - r.prog[lo]) / Math.max(1e-6, r.prog[hi] - r.prog[lo])) / 10; }
-function playReplay(record){
+function playReplay(record, clean){
   audioInit(); $('rpO').classList.remove('on'); $('bc').style.display = 'block'; $('rpBack').classList.toggle('on', !!RPL.watch); RPL.inp = { gas: 0, brake: 0, steer: 0, lastSp: null, lastH: null };
-  Object.assign(RPL, { t: RPL.watch ? -3.6 : -8.4, shotN: 0, shot: null, cut: 0, rec: null, chunks: [], done: false, look: new THREE.Vector3(CX, 0, CZ), camP: new THREE.Vector3(), lit: -1 });
+  Object.assign(RPL, { clean: !!clean, t: RPL.watch ? -3.6 : -8.4, shotN: 0, shot: null, cut: 0, rec: null, chunks: [], done: false, look: new THREE.Vector3(CX, 0, CZ), camP: new THREE.Vector3(), lit: -1 });
   if (record){ try {
       // saved videos are vertical 9:16 (1080x1920) for TikTok, Reels and Shorts
       vertical(true); const comp = document.createElement('canvas'); comp.width = 1080; comp.height = 1920; RPL.comp = comp;
@@ -1435,7 +1436,7 @@ function exitWatch(toRival){
   if (toRival && w){ setRival({ pid: w.pid, name: w.name, time: w.time, liv: w.liv, g: w.g, gs: w.gs, sec: w.sec }); $('startO').classList.add('on'); } else openRank(false);
 }
 $('rpBack').onclick = () => exitWatch();
-$('rpPlay').onclick = () => playReplay(false); $('rpRec').onclick = () => playReplay(true); $('rpExit').onclick = () => RPL.watch ? exitWatch() : location.reload();
+$('rpPlay').onclick = () => playReplay(false); $('rpRec').onclick = () => playReplay(true); $('rpClean').onclick = () => playReplay(true, true); $('rpExit').onclick = () => RPL.watch ? exitWatch() : location.reload();
 
 // the director: a new shot every few seconds, always on the action
 const SHOT_SEQ = ['heli', 'trackside', 'chase', 'side', 'trackside', 'tcam', 'pack', 'chase', 'trackside', 'side', 'heli', 'trackside'];
@@ -1554,7 +1555,7 @@ function replayFrame(dt){
   if (A) A.master.gain.setTargetAtTime(muted ? 0 : .9 * (t > -3.4 ? .6 + .4 * near : .7), AC.currentTime, .2);
   for (let k=0;k<FLAGS.length;k++){ const fl = FLAGS[k]; fl.rotation.x = Math.sin(t*3.2 + k) * .12; }
   skyGroup.position.copy(camera.position); sun.position.set(fo.pos.x + SUNDIR.x, fo.pos.y + SUNDIR.y, fo.pos.z + SUNDIR.z); sun.target.position.set(fo.pos.x, fo.pos.y, fo.pos.z);
-  renderer.render(scene, camera); drawBroadcast(t, ord);
+  renderer.render(scene, camera); if (RPL.clean){ const w = BC.clientWidth, h = BC.clientHeight; if (BC.width !== w) BC.width = w; if (BC.height !== h) BC.height = h; bctx.setTransform(1, 0, 0, 1, 0, 0); bctx.clearRect(0, 0, BC.width, BC.height); } else drawBroadcast(t, ord);
   if (RPL.comp){ const c = RPL.comp.getContext('2d'); c.drawImage(renderer.domElement, 0, 0, RPL.comp.width, RPL.comp.height); c.drawImage(BC, 0, 0, RPL.comp.width, RPL.comp.height); }
   if (t > (RPL.watch ? RPL.watch.time + 3 : RPL.end + 7.5)) endReplay();
 }
