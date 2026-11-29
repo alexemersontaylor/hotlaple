@@ -1604,7 +1604,7 @@ function frame(now){
   const gL = groundY(S.fi + .9*(fz*TX[S.i]-fx*TZ[S.i])/DS, S.u + .9*(fz*NX[S.i]-fx*NZ[S.i]), S.x + fz*.9, S.z - fx*.9);
   const gR = groundY(S.fi - .9*(fz*TX[S.i]-fx*TZ[S.i])/DS, S.u - .9*(fz*NX[S.i]-fx*NZ[S.i]), S.x - fz*.9, S.z + fx*.9);
   const dive = (keys.back && S.phase === 'race' && speed > 5 ? .012 : 0) - (keys.gas && S.phase === 'race' ? .006 : 0);
-  const pitchT = -Math.atan2(gF - gB, 3.6) + dive, rollT = -Math.atan2(gL - gR, 1.8) + clamp(S.w * speed * .0012, -.03, .03);
+  const pitchT = -Math.atan2(gF - gB, 3.6) + dive, rollT = Math.atan2(gL - gR, 1.8) + clamp(S.w * speed * .0012, -.03, .03);   // sit flat on the road, banking included
   S.pitch += (pitchT - S.pitch) * Math.min(1, dt*10); S.rollv += (rollT - S.rollv) * Math.min(1, dt*10);
   const bump = S.surf === 1 ? (Math.random() - .5) * .03 * Math.min(1, speed/20) : (S.surf === 2 || S.surf === 3) ? (Math.random() - .5) * .05 * Math.min(1, speed/15) : 0;
   car.position.set(S.x, S.y + bump, S.z); car.rotation.set(0, S.h, 0); car.rotateX(S.pitch); car.rotateZ(S.rollv);
