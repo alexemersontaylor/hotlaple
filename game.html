@@ -534,11 +534,15 @@ function groundY(fi, u, x, z){
   return base + (far - base) * sstep(lim + .5, lim + 35, au);
 }
 // put a ghost or replay car on the road surface: pitched for hills and rolled for banking, like the player's car
-function poseOnRoad(obj, x, z, h, hint){
-  const L = locate(x, z, hint == null ? GRID_I : hint), i = L.i, fx = Math.sin(h), fz = Math.cos(h);
+function poseOnRoad(obj, x, y, z, h, hint){
+  // height: always the car's own recorded height, so it stays planted exactly where it drove
+  obj.position.set(x, y, z); obj.rotation.set(0, h, 0);
+  let L = locate(x, z, hint == null ? GRID_I : hint);
+  if (Math.abs(groundY(L.fi, L.u, x, z) - y) > 1.2) L = locateGlobal(x, z);   // lost track of where it is: search the whole lap
+  if (Math.abs(groundY(L.fi, L.u, x, z) - y) > 1.2) return L.i;   // still doesn't match the road here: leave it level rather than tilt it wrongly
+  const i = L.i, fx = Math.sin(h), fz = Math.cos(h);
   const at = (df, ds) => groundY(L.fi + (df*(fx*TX[i]+fz*TZ[i]) + ds*(fz*TX[i]-fx*TZ[i]))/DS, L.u + df*(fx*NX[i]+fz*NZ[i]) + ds*(fz*NX[i]-fx*NZ[i]), x + fx*df + fz*ds, z + fz*df - fx*ds);
-  const gF = at(1.8, 0), gB = at(-1.8, 0), gL = at(0, .9), gR = at(0, -.9);
-  obj.position.set(x, groundY(L.fi, L.u, x, z), z); obj.rotation.set(0, h, 0); obj.rotateX(-Math.atan2(gF - gB, 3.6)); obj.rotateZ(Math.atan2(gL - gR, 1.8));
+  obj.rotateX(-Math.atan2(at(1.8, 0) - at(-1.8, 0), 3.6)); obj.rotateZ(Math.atan2(at(0, .9) - at(0, -.9), 1.8));
   return i;
 }
 function surfAt(i, u){ const au = Math.abs(u); if (au <= W) return 0; const p = u >= 0; if (au <= W + 1.3 && (p ? KP : KN)[i]) return 1; if ((p ? GP : GN)[i] && au > W + 2.2) return 3; return V.paved ? 4 : 2; }
@@ -1552,7 +1556,7 @@ function replayFrame(dt){
   RPL.t += dt; const t = RPL.t, ord = order(Math.max(0, t));
   // cars and name tags
   const fo = RPL.shot ? RPL.shot.focus : RPL.ref;
-  ord.forEach((r, k) => { const p = r.pos; r.li = poseOnRoad(r.car, p.x, p.z, p.h, r.li); r.car.userData.wheels.forEach(wh => wh.rotation.x += p.sp * dt / .35);
+  ord.forEach((r, k) => { const p = r.pos; r.li = poseOnRoad(r.car, p.x, p.y, p.z, p.h, r.li); r.car.userData.wheels.forEach(wh => wh.rotation.x += p.sp * dt / .35);
     const op = r === fo ? 1 : t < .5 ? .5 : .7; if (r.op !== op){ r.op = op; r.car.traverse(m => { if (m.isMesh){ m.material.opacity = op; m.material.depthWrite = op > .9; } }); }
     const cd = camera.position.distanceTo(r.car.position), close = RPL.watch || (RPL.shot && r === fo && /chase|side|tcam/.test(RPL.shot.type)), show = k < 8 && t > -3.4 && cd > 16 && cd < 150 && !close; r.tag.visible = show; r.tag.scale.set(clamp(cd * .06, 2.2, 4.4), clamp(cd * .06, 2.2, 4.4) / 4, 1);
     if (show){ r.tag.position.set(p.x, p.y + 2.3, p.z); const txt = `${k + 1}  ${r.name}`; if (txt !== r.tagTxt){ r.tagTxt = txt; const x = r.tagC.getContext('2d'); x.clearRect(0, 0, 256, 64); x.fillStyle = 'rgba(10,14,18,.8)'; x.fillRect(0, 10, 256, 44); x.fillStyle = hex((LIVERIES[r.liv] || LIVERIES[0])[0]); x.fillRect(0, 10, 10, 44); x.fillStyle = '#fff'; x.font = '700 26px Rubik, Arial'; x.textBaseline = 'middle'; x.fillText(txt.toUpperCase(), 20, 33); r.tag.material.map.needsUpdate = true; } } });
@@ -1643,7 +1647,7 @@ function frame(now){
   for (const p of parts_){ if (p.life <= 0) continue; p.life -= dt; const k = p.life / p.max; p.vy -= p.g * dt; p.m.position.x += p.vx*dt; p.m.position.y += p.vy*dt; p.m.position.z += p.vz*dt; p.m.scale.setScalar(p.s * (1 + (p.grow - 1) * (1 - k))); p.m.material.opacity = k * p.op; if (p.life <= 0) p.m.visible = false; }
   // rival ghost from the leaderboard
   if (RIVAL){ const live = S.phase === 'race' || S.phase === 'done' || S.phase === 'count'; RIVAL.car.visible = RIVAL.tag.visible = live;
-    if (live){ const p = ghostAt(RIVAL, S.phase === 'count' ? 0 : S.t); RIVAL.li = poseOnRoad(RIVAL.car, p.x, p.z, p.h, RIVAL.li); RIVAL.car.userData.wheels.forEach(w => w.rotation.x += p.sp * dt / .35);
+    if (live){ const p = ghostAt(RIVAL, S.phase === 'count' ? 0 : S.t); RIVAL.li = poseOnRoad(RIVAL.car, p.x, p.y, p.z, p.h, RIVAL.li); RIVAL.car.userData.wheels.forEach(w => w.rotation.x += p.sp * dt / .35);
       RIVAL.tag.position.set(p.x, p.y + 2.3, p.z); const cd = camera.position.distanceTo(RIVAL.car.position); RIVAL.tag.visible = cd > 9; RIVAL.tag.scale.set(clamp(cd * .06, 2, 4.4), clamp(cd * .06, 2, 4.4) / 4, 1); }
     const gap = $('rivalGap'); if (gap){ if (S.phase === 'race' && S.prog > 0){ const d = S.t - timeAtProg(RIVAL, S.prog); gap.textContent = (d < 0 ? '−' : '+') + Math.abs(d).toFixed(2); gap.className = d < 0 ? 'ahead' : 'behind'; }
       else if (S.phase === 'done' && S.laps.length){ const d = S.laps[0] - RIVAL.time; gap.textContent = (d < 0 ? '−' : '+') + Math.abs(d).toFixed(3); gap.className = d < 0 ? 'ahead' : 'behind'; }
@@ -1651,7 +1655,7 @@ function frame(now){
   // ghost
   const gh = BEST.ghost;
   if (ghostOn && gh && gh.length >= 8 && (S.phase === 'race' || S.phase === 'done')){ const n = gh.length/4, f2 = Math.min(n - 1, S.t*30), i0 = Math.floor(f2), i1 = Math.min(n-1, i0+1), a = f2 - i0;
-    ghostCar.visible = true; ghostCar.userData.li = poseOnRoad(ghostCar, gh[i0*4] + (gh[i1*4]-gh[i0*4])*a, gh[i0*4+1] + (gh[i1*4+1]-gh[i0*4+1])*a, gh[i0*4+3] + wrapA(gh[i1*4+3] - gh[i0*4+3]) * a, ghostCar.userData.li); }
+    ghostCar.visible = true; ghostCar.userData.li = poseOnRoad(ghostCar, gh[i0*4] + (gh[i1*4]-gh[i0*4])*a, gh[i0*4+2] + (gh[i1*4+2]-gh[i0*4+2])*a, gh[i0*4+1] + (gh[i1*4+1]-gh[i0*4+1])*a, gh[i0*4+3] + wrapA(gh[i1*4+3] - gh[i0*4+3]) * a, ghostCar.userData.li); }
   else ghostCar.visible = false;
   // camera
   if (camMode === 2){
