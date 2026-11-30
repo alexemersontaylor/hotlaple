@@ -179,6 +179,8 @@ body.vert #stage{--vw:min(100vw,calc(100vh * 9 / 16));top:0!important;bottom:0;l
 .savevid{display:flex;align-items:center;gap:10px;background:var(--ink);color:#fff;border-radius:16px;padding:10px 10px 10px 14px;margin:0 0 14px;animation:cin .35s cubic-bezier(.2,1.3,.4,1)}.savevid[hidden]{display:none}
 .savevid svg{flex:none;width:28px;height:28px;fill:none;stroke:var(--accent);stroke-width:1.8;stroke-linejoin:round}.savevid div{flex:1;min-width:0}.savevid b{display:block;font:700 15px Rubik,system-ui,sans-serif}.savevid span{display:block;font-size:12px;color:#9fb1ba}
 .savevid .nbtn.y{min-width:0;padding:0 14px;height:40px;white-space:nowrap}.svx{width:32px;height:32px;border:0;border-radius:10px;background:rgba(255,255,255,.12);color:#fff;cursor:pointer;flex:none}
+.expo{position:absolute;inset:0;z-index:6;display:grid;place-items:center;background:rgba(8,12,16,.55)}.expo[hidden]{display:none}.expo>div{width:min(320px,86%);background:#fff;border-radius:20px;padding:20px;text-align:center}
+.expo b{display:block;font:900 20px Rubik,system-ui,sans-serif;margin-bottom:4px}.expo span{display:block;color:#5a6a74;font-size:14px;margin-bottom:12px}.expo i{display:block;height:10px;border-radius:5px;background:#e9eef1;overflow:hidden;margin-bottom:14px}.expo u{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
 .note{font-size:13px;color:#5a6a74;margin-top:14px;text-align:center}
 /* track review (owner only) */
 .card.wide{width:min(600px,100%)}
@@ -215,6 +217,7 @@ body.vert #stage{--vw:min(100vw,calc(100vh * 9 / 16));top:0!important;bottom:0;l
 <aside class="gad side r" data-ad="right"><i></i></aside>
 <div class="gad top" data-ad="top"><i></i></div>
 <div id="stage">
+<div class="expo" id="expO" hidden><div><b>Making your video</b><span id="expTxt">Starting…</span><i><u id="expBar"></u></i><button class="nbtn" id="expX">Cancel</button></div></div>
 <canvas id="bc" style="position:absolute;inset:0;width:100%;height:100%;display:none;pointer-events:none"></canvas>
 <button class="rpback" id="rpBack" aria-label="Back to the leaderboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>Leaderboard</span></button>
 <div id="hud">
@@ -1375,7 +1378,42 @@ let RIVAL = null, LASTLAP = null;
 async function myLapVideo(){
   if (!LASTLAP || LASTLAP.rec.length < 40) return;
   const run = { pid: 'me', mine: true, name: NAME || 'Me', time: LASTLAP.time, liv, g: unpackGhost(packGhost(LASTLAP.rec)), gs: null, sec: LASTLAP.sec };
-  RPL.watch = run; await startReplayMode({ total: 1, runs: [run] }); $('rpRival').style.display = 'none'; playReplay(true);
+  RPL.watch = run; await startReplayMode({ total: 1, runs: [run] }); $('rpRival').style.display = 'none';
+  if (!(await exportVideo())) playReplay(true);   // no fast video encoder in this browser: record it as it plays instead
+}
+let MUXER = null;
+const loadMuxer = () => MUXER || (MUXER = new Promise((ok, no) => { if (window.Mp4Muxer) return ok(window.Mp4Muxer); const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.js'; s.onload = () => window.Mp4Muxer ? ok(window.Mp4Muxer) : no(new Error('muxer')); s.onerror = no; document.head.append(s); }));
+// render the replay frame by frame into an MP4, as fast as the device can draw, so nobody has to sit through it again
+async function exportVideo(){
+  if (!window.VideoEncoder || !window.VideoFrame) return false;
+  let M, cfg = null; try { M = await tmo(loadMuxer(), 8000); } catch(e){ MUXER = null; return false; }
+  for (const [codec, mc] of [['avc1.640028', 'avc'], ['avc1.4d0028', 'avc'], ['avc1.42e028', 'avc'], ['vp09.00.40.08', 'vp9']]){ const c = { codec, width: 1080, height: 1920, bitrate: 8e6, framerate: 30 }; if (mc === 'avc') c.avc = { format: 'avc' }; try { if ((await VideoEncoder.isConfigSupported(c)).supported){ cfg = c; cfg.mc = mc; break; } } catch(e){} }
+  if (!cfg) return false;
+  const mc = cfg.mc; delete cfg.mc;
+  const muxer = new M.Muxer({ target: new M.ArrayBufferTarget(), video: { codec: mc, width: 1080, height: 1920 }, fastStart: 'in-memory', firstTimestampBehavior: 'offset' });
+  let failed = false; const enc = new VideoEncoder({ output: (ch, meta) => muxer.addVideoChunk(ch, meta), error: () => { failed = true; } }); enc.configure(cfg);
+  playReplay(false); vertical(true); $('rpBack').classList.remove('on'); const comp = document.createElement('canvas'); comp.width = 1080; comp.height = 1920; RPL.comp = comp; RPL.offline = true; RPL.cancel = false;
+  if (A) A.master.gain.value = 0;
+  const run = RPL.watch, total = Math.ceil(((run ? run.time + 3 : RPL.end + 7.5) + 3.7) * 30), wake = () => new Promise(r => setTimeout(r, 0));
+  $('expO').hidden = false; $('expX').onclick = () => { RPL.cancel = true; };
+  let f = 0;
+  try {
+    while (!RPL.done && !RPL.cancel && !failed && f < total + 120){
+      replayFrame(1 / 30);
+      const vf = new VideoFrame(comp, { timestamp: Math.round(f * 1e6 / 30), duration: 33333 }); enc.encode(vf, { keyFrame: f % 60 === 0 }); vf.close(); f++;
+      if (f % 3 === 0){ const pc = Math.min(99, Math.round(f / total * 100)); $('expBar').style.width = pc + '%'; $('expTxt').textContent = pc + '% · it saves automatically'; await wake(); }
+      while (enc.encodeQueueSize > 6) await new Promise(r => setTimeout(r, 4));
+    }
+    await enc.flush(); enc.close();
+  } catch(e){ failed = true; }
+  RPL.offline = false; $('expO').hidden = true; if (A) A.master.gain.value = muted ? 0 : .9;
+  if (!RPL.done) endReplay();
+  if (RPL.cancel){ $('rpDone').textContent = ''; toast('Video cancelled'); return true; }
+  if (failed){ toast('Couldn\'t make the video here, recording it as it plays instead'); return false; }
+  muxer.finalize(); RPL.chunks = [new Blob([muxer.target.buffer], { type: 'video/mp4' })]; RPL.mime = 'video/mp4'; replaySaved();
+  // on a computer the file downloads straight away; phones need one tap to save it to Photos
+  if (!matchMedia('(pointer:coarse)').matches) setTimeout(() => { const a = $('rpDone').querySelector('a[download]'); if (a) a.click(); }, 300);
+  return true;
 }
 function setRival(run, quiet){
   if (RIVAL){ scene.remove(RIVAL.car); scene.remove(RIVAL.tag); }
@@ -1418,7 +1456,7 @@ function ghostAt(r, t){
 function refTimeAt(p){ const r = RPL.ref; let lo = 0, hi = r.n - 1; if (p <= r.prog[0]) return 0; if (p >= r.prog[hi]) return r.time; while (hi - lo > 1){ const m = (lo + hi) >> 1; if (r.prog[m] < p) lo = m; else hi = m; } return (lo + (p - r.prog[lo]) / Math.max(1e-6, r.prog[hi] - r.prog[lo])) / 10; }
 function playReplay(record, clean){
   audioInit(); $('rpO').classList.remove('on'); $('bc').style.display = 'block'; $('rpBack').classList.toggle('on', !!RPL.watch); RPL.inp = { gas: 0, brake: 0, steer: 0, lastSp: null, lastH: null };
-  Object.assign(RPL, { clean: !!clean, t: RPL.watch ? -3.6 : -8.4, shotN: 0, shot: null, cut: 0, rec: null, chunks: [], done: false, look: new THREE.Vector3(CX, 0, CZ), camP: new THREE.Vector3(), lit: -1 });
+  Object.assign(RPL, { camY: null, clean: !!clean, t: RPL.watch ? -3.6 : -8.4, shotN: 0, shot: null, cut: 0, rec: null, chunks: [], done: false, look: new THREE.Vector3(CX, 0, CZ), camP: new THREE.Vector3(), lit: -1 });
   if (record){ try {
       // saved videos are vertical 9:16 (1080x1920) for TikTok, Reels and Shorts
       vertical(true); const comp = document.createElement('canvas'); comp.width = 1080; comp.height = 1920; RPL.comp = comp;
@@ -1485,7 +1523,10 @@ function placeCam(t, dt, ord){
     const i = wi(Math.round(14 / DS)), s = 1; cam.position.set(PX[i] + NX[i] * 3.2 * s, trackY(i, 0) + 1.3, PZ[i] + NZ[i] * 3.2 * s); RPL.look.set(PX[GRID_I], trackY(GRID_I, 0) + .7, PZ[GRID_I]); cam.lookAt(RPL.look); fov = 46; }
   else {
     const fx = Math.sin(f.h), fz = Math.cos(f.h);
-    if (sh.type === 'chase'){ RPL.yaw = RPL.yaw == null ? f.h : RPL.yaw + wrapA(f.h - RPL.yaw) * Math.min(1, dt * 5); const d = 7.2; cam.position.set(f.x - Math.sin(RPL.yaw) * d, f.y + 2.1, f.z - Math.cos(RPL.yaw) * d); RPL.look.set(f.x + fx * 5, f.y + .9, f.z + fz * 5); cam.lookAt(RPL.look); fov = 58; }
+    if (sh.type === 'chase' && sh.mode != null){ // watching one lap: the same chase camera the driver uses in the game (TV or high)
+      RPL.yaw = RPL.yaw == null ? f.h : RPL.yaw + wrapA(f.h - RPL.yaw) * Math.min(1, dt * 5.5); const d = (sh.mode === 0 ? 6.3 : 10.5) + clamp(f.sp || 0, 0, 90) * .012, hg = sh.mode === 0 ? 1.75 : 3.6;
+      RPL.camY = RPL.camY == null ? f.y + hg : RPL.camY + (f.y + hg - RPL.camY) * Math.min(1, dt * 6); cam.position.set(f.x - Math.sin(RPL.yaw) * d, RPL.camY, f.z - Math.cos(RPL.yaw) * d); RPL.look.set(f.x + fx * 5, f.y + (sh.mode === 0 ? .9 : .6), f.z + fz * 5); cam.lookAt(RPL.look); fov = 60; }
+    else if (sh.type === 'chase'){ RPL.yaw = RPL.yaw == null ? f.h : RPL.yaw + wrapA(f.h - RPL.yaw) * Math.min(1, dt * 5); const d = 7.2; cam.position.set(f.x - Math.sin(RPL.yaw) * d, f.y + 2.1, f.z - Math.cos(RPL.yaw) * d); RPL.look.set(f.x + fx * 5, f.y + .9, f.z + fz * 5); cam.lookAt(RPL.look); fov = 58; }
     else if (sh.type === 'heli'){ const want = new THREE.Vector3(f.x - fx * 26 + fz * 18, f.y + 30, f.z - fz * 26 - fx * 18); if ((t - sh.t0) < .05) RPL.camP.copy(want); RPL.camP.lerp(want, Math.min(1, dt * 2)); cam.position.copy(RPL.camP); RPL.look.set(f.x, f.y, f.z); cam.lookAt(RPL.look); fov = 42; }
     else if (sh.type === 'side'){ const k = (t - sh.t0) / sh.dur; cam.position.set(f.x + fz * 5.5 + fx * (3 - k * 5), f.y + .8, f.z - fx * 5.5 + fz * (3 - k * 5)); RPL.look.set(f.x + fx * 1.5, f.y + .6, f.z + fz * 1.5); cam.lookAt(RPL.look); fov = 48; }
     else if (sh.type === 'tcam'){ sh.focus.car.updateMatrixWorld(); cam.position.copy(tmpV.copy(TCAM).applyMatrix4(sh.focus.car.matrixWorld)); cam.quaternion.copy(sh.focus.car.quaternion).multiply(flipY); fov = 72; }
@@ -1519,7 +1560,7 @@ function drawBroadcast(t, ord){
     bctx.fillStyle = hex((LIVERIES[r.liv] || LIVERIES[0])[0]); bctx.fillRect(w/2 - 150*sc, ty, 6*sc, 64*sc);
     bctx.fillStyle = '#fff'; bctx.font = F2('900', 26); bctx.fillText(fmt(clamp(t, 0, r.time)), w/2, ty + 32*sc); bctx.font = F2('700', 13); bctx.fillStyle = '#c9d3da'; bctx.fillText(r.mine ? `${r.name}'s lap · ${fmt(r.time)}` : `Watching ${r.name} · ${fmt(r.time)}`, w/2, ty + 53*sc);
     if (t > -.5){ // speed, gas, brake and steering along the bottom
-      const bw = Math.min(520*sc, w - 32), bx = w/2 - bw/2, by = h - 92*sc; bctx.fillStyle = 'rgba(10,14,18,.78)'; rr2(bx, by, bw, 76*sc, 14*sc); bctx.fill();
+      const bw = Math.min(520*sc, w - 32), bx = w/2 - bw/2, by = RPL.comp ? Math.round(h * .68) : h - 92*sc;   // saved videos: clear of the captions and buttons apps put along the bottom bctx.fillStyle = 'rgba(10,14,18,.78)'; rr2(bx, by, bw, 76*sc, 14*sc); bctx.fill();
       bctx.textAlign = 'left'; bctx.fillStyle = '#fff'; bctx.font = F2('900', 34); bctx.fillText(String(Math.round(p.sp * 3.6)), bx + 16*sc, by + 46*sc); bctx.font = F2('700', 12); bctx.fillStyle = '#9fb1ba'; bctx.fillText('KM/H', bx + 16*sc, by + 64*sc);
       const lane = (label, x, v, col) => { const lw = 26*sc, lh = 52*sc, ly = by + 12*sc; bctx.fillStyle = 'rgba(255,255,255,.12)'; rr2(x, ly, lw, lh, 6*sc); bctx.fill(); if (v > .02){ bctx.fillStyle = col; rr2(x, ly + lh * (1 - v), lw, lh * v, 6*sc); bctx.fill(); } bctx.fillStyle = '#c9d3da'; bctx.font = F2('700', 10); bctx.textAlign = 'center'; bctx.fillText(label, x + lw/2, ly + lh + 11*sc); };
       lane('BRAKE', bx + 110*sc, I.brake, '#ff4d3a'); lane('GAS', bx + 146*sc, I.gas, '#2ee07a');
@@ -1527,8 +1568,8 @@ function drawBroadcast(t, ord){
       const sx = bx + 196*sc, sw = bw - 212*sc, sy = by + 38*sc; bctx.fillStyle = 'rgba(255,255,255,.2)'; bctx.fillRect(sx, sy - 2*sc, sw, 4*sc); bctx.fillStyle = 'rgba(255,255,255,.55)'; bctx.fillRect(sx + sw/2 - 1, sy - 10*sc, 2, 20*sc);
       const m = sx + sw/2 - I.steer * (sw/2 - 14*sc); bctx.fillStyle = '#ffcc00'; bctx.fillRect(Math.min(m, sx + sw/2), sy - 2*sc, Math.abs(m - (sx + sw/2)), 4*sc); bctx.fillStyle = '#14191e'; rr2(m - 12*sc, sy - 16*sc, 24*sc, 32*sc, 8*sc); bctx.fill(); bctx.fillStyle = '#ffcc00'; bctx.fillRect(m - 2*sc, sy - 11*sc, 4*sc, 22*sc);
       bctx.fillStyle = '#9fb1ba'; bctx.font = F2('700', 10); bctx.textAlign = 'center'; bctx.fillText('STEERING', sx + sw/2, by + 70*sc); }
-    if (RPL.comp){ bctx.textAlign = 'center'; bctx.font = F2('italic 900', 30); bctx.fillStyle = 'rgba(0,0,0,.45)'; bctx.fillText('HOTLAPLE.FUN', w/2 + 2, h - 118*sc + 2); bctx.fillStyle = '#ffcc00'; bctx.fillText('HOTLAPLE.FUN', w/2, h - 118*sc);
-      bctx.font = F2('700', 15); bctx.fillStyle = '#fff'; bctx.fillText(`#${NUM} · ${V.gp} · ${dayLabel(KEY)}`, w/2, h - 98*sc); }
+    if (RPL.comp){ bctx.textAlign = 'center'; bctx.font = F2('italic 900', 30); bctx.fillStyle = 'rgba(0,0,0,.45)'; const wy = Math.round(h * .68) - 30*sc; bctx.fillText('HOTLAPLE.FUN', w/2 + 2, wy + 2); bctx.fillStyle = '#ffcc00'; bctx.fillText('HOTLAPLE.FUN', w/2, wy);
+      bctx.font = F2('700', 15); bctx.fillStyle = '#fff'; bctx.fillText(`#${NUM} · ${V.gp} · ${dayLabel(KEY)}`, w/2, wy + 20*sc); }
     if (t > r.time){ bctx.fillStyle = 'rgba(10,14,18,.85)'; rr2(w/2 - 140*sc, h * .38, 280*sc, 64*sc, 14*sc); bctx.fill(); bctx.fillStyle = '#ffcc00'; bctx.textAlign = 'center'; bctx.font = F2('italic 900', 28); bctx.fillText(fmt(r.time), w/2, h * .38 + 42*sc); }
     return; }
   // timing tower
@@ -1561,7 +1602,7 @@ function replayFrame(dt){
     const cd = camera.position.distanceTo(r.car.position), close = RPL.watch || (RPL.shot && r === fo && /chase|side|tcam/.test(RPL.shot.type)), show = k < 8 && t > -3.4 && cd > 16 && cd < 150 && !close; r.tag.visible = show; r.tag.scale.set(clamp(cd * .06, 2.2, 4.4), clamp(cd * .06, 2.2, 4.4) / 4, 1);
     if (show){ r.tag.position.set(p.x, p.y + 2.3, p.z); const txt = `${k + 1}  ${r.name}`; if (txt !== r.tagTxt){ r.tagTxt = txt; const x = r.tagC.getContext('2d'); x.clearRect(0, 0, 256, 64); x.fillStyle = 'rgba(10,14,18,.8)'; x.fillRect(0, 10, 256, 44); x.fillStyle = hex((LIVERIES[r.liv] || LIVERIES[0])[0]); x.fillRect(0, 10, 10, 44); x.fillStyle = '#fff'; x.font = '700 26px Rubik, Arial'; x.textBaseline = 'middle'; x.fillText(txt.toUpperCase(), 20, 33); r.tag.material.map.needsUpdate = true; } } });
   // the director
-  if (RPL.watch){ if (!RPL.shot) RPL.shot = { type: 'chase', focus: RPL.watch, t0: -9, dur: 1e9 }; }
+  if (RPL.watch){ if (!RPL.shot) RPL.shot = { type: camMode === 2 ? 'tcam' : 'chase', mode: camMode, focus: RPL.watch, t0: -9, dur: 1e9 }; }
   else if (t >= 0){ const ref = RPL.ref;
     if (t > ref.time - 2.6 && t < ref.time + 3 && (!RPL.shot || RPL.shot.type !== 'finish')){ const i = wi(Math.round(34 / DS)), s = (PX[0]-CX)*NX[0] + (PZ[0]-CZ)*NZ[0] > 0 ? 1 : -1; RPL.shot = { type: 'finish', focus: ref, t0: t, dur: 5.6, cam: new THREE.Vector3(PX[i] + NX[i] * s * (W + 2.5), trackY(i, 0) + 1.6, PZ[i] + NZ[i] * s * (W + 2.5)), label: 'Chequered flag' }; RPL.cut = .18; }
     else if (!RPL.shot || t - RPL.shot.t0 > RPL.shot.dur) RPL.shot = pickShot(t, ord); }
@@ -1619,7 +1660,7 @@ function baseFov(v){ const a = camera.aspect, keep = document.body.classList.con
 let prT = 0, prN = 0, PR = renderer.getPixelRatio();
 function frame(now){
   const raw = (now - last) / 1000, dt = Math.min(.05, raw); last = now;
-  if (RPL.on){ replayFrame(Math.min(.25, Math.max(0, raw))); requestAnimationFrame(frame); return; }
+  if (RPL.on){ if (!RPL.offline) replayFrame(Math.min(.25, Math.max(0, raw))); requestAnimationFrame(frame); return; }
   // keep the frame rate up on slower phones by lowering the resolution a step at a time
   prT += (now - (frame.t0 || now)) / 1000; frame.t0 = now; prN++;
   if (prT > 2){ const avg = prT / prN, floor = MOBILE ? .75 : 1; if (avg > 1/40 && PR > floor){ PR = Math.max(floor, PR - .25); renderer.setPixelRatio(PR); renderer.setSize(stageW(), stageH()); } prT = 0; prN = 0; }
