@@ -1442,7 +1442,7 @@ async function startReplayMode(pre){
   RPL.ref = RPL.runs[0]; RPL.end = Math.min(RPL.runs[RPL.runs.length - 1].time, RPL.ref.time + 22) + 2.5;
   $('rpSub').textContent = RPL.watch ? `${RPL.watch.name} · ${fmt(RPL.watch.time)} · ${V.gp}` : `${V.gp} · ${dayLabel(KEY)} · ${RPL.total} driver${RPL.total === 1 ? '' : 's'}${RPL.runs.length < RPL.total ? ` · showing the top ${RPL.runs.length}` : ''}`;
   if (RPL.watch){ $('rpO').querySelector('.logo').innerHTML = 'Lap<i>replay</i>'; const b = $('rpRival'); b.style.display = 'block'; b.textContent = `Race ${RPL.watch.name}'s ghost`; b.onclick = () => exitWatch(true); $('rpExit').textContent = 'Back to the leaderboard'; }
-  $('rpPlay').disabled = $('rpRec').disabled = $('rpClean').disabled = false;
+  $('rpPlay').disabled = $('rpRec').disabled = $('rpClean').disabled = false; $('rpClean').style.display = RPL.watch ? 'none' : '';   // the clean edit video is for the owner's daily replays only
 }
 function ghostAt(r, t){
   const o = r.pos, ft = clamp(t, 0, r.time), f = Math.min(r.n - 1.001, ft * 10), i0 = Math.floor(f), a = f - i0, g = r.g, b = i0 * 4, c = b + 4;
@@ -1479,13 +1479,18 @@ function endReplay(){
 }
 function replaySaved(){
   const blob = new Blob(RPL.chunks, { type: RPL.mime }), ext = RPL.mime.includes('mp4') ? 'mp4' : 'webm', name = `hotlaple-${DAYID}.${ext}`, url = URL.createObjectURL(blob), box = $('rpDone'); box.innerHTML = '';
-  const label = `Save video (${(blob.size / 1e6).toFixed(1)} MB)`;
-  (async () => { const dl = window.claude && claude.use ? await tmo(claude.use('downloads'), 6000).catch(() => null) : null;
+  // phones: "Save to Photos" is the main (yellow) button; computers: "Save to Downloads" is
+  const phone = matchMedia('(pointer:coarse)').matches, mb = `${(blob.size / 1e6).toFixed(1)} MB`;
+  let share = null;
+  try { const file = new File([blob], name, { type: RPL.mime }); if (navigator.canShare && navigator.canShare({ files: [file] })){ share = document.createElement('button'); share.className = phone ? 'go' : 'go alt'; share.style.marginTop = '12px';
+    share.textContent = phone ? 'Save to Photos or share' : 'Share'; share.onclick = () => navigator.share({ files: [file], title: 'My HotLaple lap' }).catch(() => {}); } } catch(e){}
+  const primaryDl = !phone || !share;
+  (async () => { const dl = window.claude && claude.use ? await tmo(claude.use('downloads'), 6000).catch(() => null) : null; let save;
     if (dl){ // inside Claude: the viewer's own save (on iPhone this opens the share sheet, so it can go straight to Photos)
-      const b = document.createElement('button'); b.className = 'go'; b.style.marginTop = '12px'; b.textContent = label; box.prepend(b);
-      b.onclick = async () => { try { await dl.save({ filename: name, data: blob }); toast('Video saved'); } catch(e){ const c = e && e.code; toast(c === 'declined' ? 'Not saved' : c === 'host_unavailable' ? 'Open HotLaple in a browser to save the video' : 'Couldn\'t save the video here'); } }; }
-    else { const a = document.createElement('a'); a.href = url; a.download = name; a.className = 'go'; a.textContent = label; a.style.cssText = 'display:grid;place-items:center;text-decoration:none;margin-top:12px'; box.prepend(a); } })();
-  try { const file = new File([blob], name, { type: RPL.mime }); if (navigator.canShare && navigator.canShare({ files: [file] })){ const sh = document.createElement('button'); sh.className = 'go alt'; sh.textContent = 'Share or save to Photos'; sh.onclick = () => navigator.share({ files: [file], title: 'HotLaple daily replay' }).catch(() => {}); box.append(sh); } } catch(e){}
+      save = document.createElement('button'); save.onclick = async () => { try { await dl.save({ filename: name, data: blob }); toast('Video saved'); } catch(e){ const c = e && e.code; toast(c === 'declined' ? 'Not saved' : c === 'host_unavailable' ? 'Open HotLaple in a browser to save the video' : 'Couldn\'t save the video here'); } }; }
+    else { save = document.createElement('a'); save.href = url; save.download = name; save.style.cssText = 'display:grid;place-items:center;text-decoration:none'; }
+    save.className = primaryDl ? 'go' : 'go alt'; save.style.marginTop = '12px'; save.textContent = phone ? `Save to Files (${mb})` : `Save to Downloads (${mb})`;
+    if (primaryDl){ box.prepend(save); if (share) box.append(share); } else { box.prepend(share); box.append(save); } })();
 }
 function exitWatch(toRival){
   vertical(false); const w = RPL.watch; if (RPL.rec && RPL.rec.state !== 'inactive'){ try { RPL.rec.onstop = null; RPL.rec.stop(); } catch(e){} }
