@@ -166,12 +166,12 @@ export default {
       if (url.pathname === '/results' || /^\/results\/\d{4}-\d{2}-\d{2}$/.test(url.pathname)) {
         const today = dayIn(ZONE), short = h => new Response(h, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=120' } });
         if (url.pathname === '/results') {
-          const { results } = await env.DB.prepare(`SELECT d AS day, n, best, (SELECT name FROM runs r2 WHERE r2.game = 'gridline' AND substr(r2.day, 1, 10) = x.d ORDER BY r2.time LIMIT 1) AS name FROM (SELECT substr(day, 1, 10) AS d, COUNT(*) AS n, MIN(time) AS best FROM runs WHERE game = 'gridline' GROUP BY d) x WHERE d <= ?1 ORDER BY d DESC LIMIT 90`).bind(today).all();
+          const { results } = await env.DB.prepare(`SELECT d AS day, n, best, (SELECT name FROM runs r2 WHERE r2.game = 'gridline' AND substr(r2.day, 1, 10) = x.d AND EXISTS (SELECT 1 FROM ghosts gv WHERE gv.game = r2.game AND gv.day = r2.day AND gv.player = r2.player AND abs(gv.time - r2.time) < 0.002) ORDER BY r2.time LIMIT 1) AS name FROM (SELECT substr(day, 1, 10) AS d, COUNT(*) AS n, MIN(time) AS best FROM runs WHERE game = 'gridline' AND EXISTS (SELECT 1 FROM ghosts gv WHERE gv.game = runs.game AND gv.day = runs.day AND gv.player = runs.player AND abs(gv.time - runs.time) < 0.002) GROUP BY d) x WHERE d <= ?1 ORDER BY d DESC LIMIT 90`).bind(today).all();
           return short(resultsIndex(SITE, results || [], today));
         }
         const day = url.pathname.slice(9);
         if (day <= today) {
-          const { results } = await env.DB.prepare(`SELECT name, time FROM runs WHERE game = 'gridline' AND substr(day, 1, 10) = ?1 ORDER BY time LIMIT 50`).bind(day).all();
+          const { results } = await env.DB.prepare(`SELECT name, time FROM runs WHERE game = 'gridline' AND substr(day, 1, 10) = ?1 AND EXISTS (SELECT 1 FROM ghosts gv WHERE gv.game = runs.game AND gv.day = runs.day AND gv.player = runs.player AND abs(gv.time - runs.time) < 0.002) ORDER BY time LIMIT 50`).bind(day).all();
           const pg = resultsDay(SITE, day, results || [], today, await startsOn(env, 'gridline', day)); if (pg) return short(pg);
         }
       }
@@ -211,13 +211,13 @@ export default {
       const day = url.searchParams.get('day') || dayIn(ZONE);
       const player = url.searchParams.get('player') || '';
       const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit')) || 100));
-      const top = await env.DB.prepare(`SELECT player, name, time FROM runs WHERE game = ?1 AND day = ?2 ORDER BY time ASC LIMIT ?3`).bind(game, day, limit).all();
-      const total = await env.DB.prepare(`SELECT COUNT(*) AS n FROM runs WHERE game = ?1 AND day = ?2`).bind(game, day).first();
+      const top = await env.DB.prepare(`SELECT player, name, time FROM runs WHERE game = ?1 AND day = ?2 AND EXISTS (SELECT 1 FROM ghosts gv WHERE gv.game = runs.game AND gv.day = runs.day AND gv.player = runs.player AND abs(gv.time - runs.time) < 0.002) ORDER BY time ASC LIMIT ?3`).bind(game, day, limit).all();
+      const total = await env.DB.prepare(`SELECT COUNT(*) AS n FROM runs WHERE game = ?1 AND day = ?2 AND EXISTS (SELECT 1 FROM ghosts gv WHERE gv.game = runs.game AND gv.day = runs.day AND gv.player = runs.player AND abs(gv.time - runs.time) < 0.002)`).bind(game, day).first();
       let me = null;
       if (player) {
         const mine = await env.DB.prepare(`SELECT time FROM runs WHERE game = ?1 AND day = ?2 AND player = ?3`).bind(game, day, player).first();
         if (mine) {
-          const ahead = await env.DB.prepare(`SELECT COUNT(*) AS n FROM runs WHERE game = ?1 AND day = ?2 AND time < ?3`).bind(game, day, mine.time).first();
+          const ahead = await env.DB.prepare(`SELECT COUNT(*) AS n FROM runs WHERE game = ?1 AND day = ?2 AND time < ?3 AND EXISTS (SELECT 1 FROM ghosts gv WHERE gv.game = runs.game AND gv.day = runs.day AND gv.player = runs.player AND abs(gv.time - runs.time) < 0.002)`).bind(game, day, mine.time).first();
           me = { rank: ahead.n + 1, time: mine.time };
         }
       }
@@ -256,6 +256,8 @@ export default {
       let b; try { b = await req.json(); } catch { return json(req, { error: 'bad json' }, 400); }
       const game = String(b.game || ''), rule = GAMES[game], day = String(b.day || ''), player = String(b.player || '').slice(0, 64), time = Number(b.time), g = String(b.g || '');
       if (!rule || !player || !(time >= rule.min && time <= rule.max) || g.length > 60000 || !/^[A-Za-z0-9+/=]+$/.test(g)) return json(req, { error: 'invalid' }, 400);
+      // laps record 10 samples a second (8 bytes each), so a ghost with more samples than its time allows is a faked time
+      if (Math.floor(g.replace(/=+$/, '').length * 3 / 4 / 8) > time * 10 + 2) return json(req, { error: 'invalid' }, 400);
       if (![dayIn(ZONE), dayIn(ZONE, -1)].includes(day.split('~')[0])) return json(req, { error: 'wrong day' }, 400);
       await env.DB.prepare(`INSERT INTO ghosts (game, day, player, name, liv, time, g, sec, updated) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
         ON CONFLICT(game, day, player) DO UPDATE SET name = excluded.name, liv = excluded.liv, time = excluded.time, g = excluded.g, sec = excluded.sec, updated = excluded.updated WHERE excluded.time < ghosts.time`)
