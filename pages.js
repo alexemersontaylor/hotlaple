@@ -17,6 +17,11 @@ function shell(title, desc, body, site, path, ads = false) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)} · HotLaple</title>
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" type="image/png" href="/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<meta name="theme-color" content="#121a20">
 <meta name="description" content="${esc(desc)}">
 <link rel="canonical" href="https://hotlaple.fun${esc(path)}">${path === '/404' ? '\n<meta name="robots" content="noindex">' : ''}
 <meta property="og:title" content="${esc(title)} · HotLaple">
