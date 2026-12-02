@@ -58,9 +58,28 @@ async function visitorId(req, env, day) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode([req.headers.get('cf-connecting-ip') || '', req.headers.get('user-agent') || '', day, env.ADMIN_KEY || 'hotlaple'].join('|')));
   return [...new Uint8Array(buf)].slice(0, 10).map(b => b.toString(16).padStart(2, '0')).join('');
 }
+let TOTALS_READY = null;
+function ensureTotals(env) {   // creates the running-totals table the first time it's needed
+  if (!TOTALS_READY) TOTALS_READY = env.DB.prepare(`CREATE TABLE IF NOT EXISTS daytotals (game TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (game, day))`).run().catch(e => { TOTALS_READY = null; throw e; });
+  return TOTALS_READY;
+}
 async function startsOn(env, game, day) {
-  const row = await env.DB.prepare(`SELECT COALESCE(SUM(n), 0) AS n FROM starts WHERE game = ?1 AND substr(day, 1, 10) = ?2`).bind(game, day.slice(0, 10)).first();
+  const d = day.slice(0, 10);
+  await ensureTotals(env);
+  let row = await env.DB.prepare(`SELECT n FROM daytotals WHERE game = ?1 AND day = ?2`).bind(game, d).first();
+  if (!row) {   // first look at this day: add it up once, then keep a running total
+    await env.DB.prepare(`INSERT OR IGNORE INTO daytotals (game, day, n) SELECT ?1, ?2, COALESCE(SUM(n), 0) FROM starts WHERE game = ?1 AND day = ?2`).bind(game, d).run();
+    row = await env.DB.prepare(`SELECT n FROM daytotals WHERE game = ?1 AND day = ?2`).bind(game, d).first();
+  }
   return row ? row.n : 0;
+}
+// short-lived edge cache, so busy pages don't re-read the database on every request
+async function cached(key, ttl, fn) {
+  const c = caches.default, k = new Request('https://cache.hotlaple.fun/' + key);
+  try { const hit = await c.match(k); if (hit) return await hit.json(); } catch (_) {}
+  const v = await fn();
+  try { await c.put(k, new Response(JSON.stringify(v), { headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${ttl}` } })); } catch (_) {}
+  return v;
 }
 async function countVisit(req, env, url) {
   const ua = req.headers.get('user-agent') || '';
@@ -166,19 +185,19 @@ export default {
       if (url.pathname === '/results' || /^\/results\/\d{4}-\d{2}-\d{2}$/.test(url.pathname)) {
         const today = dayIn(ZONE), short = h => new Response(h, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=120' } });
         if (url.pathname === '/results') {
-          const { results } = await env.DB.prepare(`SELECT d AS day, n, best, (SELECT name FROM runs r2 WHERE r2.game = 'gridline' AND substr(r2.day, 1, 10) = x.d AND EXISTS (SELECT 1 FROM ghosts gv WHERE gv.game = r2.game AND gv.day = r2.day AND gv.player = r2.player AND abs(gv.time - r2.time) < 0.002) ORDER BY r2.time LIMIT 1) AS name FROM (SELECT substr(day, 1, 10) AS d, COUNT(*) AS n, MIN(time) AS best FROM runs WHERE game = 'gridline' AND EXISTS (SELECT 1 FROM ghosts gv WHERE gv.game = runs.game AND gv.day = runs.day AND gv.player = runs.player AND abs(gv.time - runs.time) < 0.002) GROUP BY d) x WHERE d <= ?1 ORDER BY d DESC LIMIT 90`).bind(today).all();
+          const results = await cached('results/' + today, 300, async () => (await await env.DB.prepare(`SELECT d AS day, n, best, (SELECT name FROM runs r2 WHERE r2.game = 'gridline' AND substr(r2.day, 1, 10) = x.d AND EXISTS (SELECT 1 FROM ghosts gv WHERE gv.game = r2.game AND gv.day = r2.day AND gv.player = r2.player AND abs(gv.time - r2.time) < 0.002) ORDER BY r2.time LIMIT 1) AS name FROM (SELECT substr(day, 1, 10) AS d, COUNT(*) AS n, MIN(time) AS best FROM runs WHERE game = 'gridline' AND EXISTS (SELECT 1 FROM ghosts gv WHERE gv.game = runs.game AND gv.day = runs.day AND gv.player = runs.player AND abs(gv.time - runs.time) < 0.002) GROUP BY d) x WHERE d <= ?1 ORDER BY d DESC LIMIT 90`).bind(today).all()).results || []);
           return short(resultsIndex(SITE, results || [], today));
         }
         const day = url.pathname.slice(9);
         if (day <= today) {
-          const { results } = await env.DB.prepare(`SELECT name, time FROM runs WHERE game = 'gridline' AND substr(day, 1, 10) = ?1 AND EXISTS (SELECT 1 FROM ghosts gv WHERE gv.game = runs.game AND gv.day = runs.day AND gv.player = runs.player AND abs(gv.time - runs.time) < 0.002) ORDER BY time LIMIT 50`).bind(day).all();
-          const pg = resultsDay(SITE, day, results || [], today, await startsOn(env, 'gridline', day)); if (pg) return short(pg);
+          const results = await cached('resday/' + day, day < today ? 3600 : 120, async () => (await await env.DB.prepare(`SELECT name, time FROM runs WHERE game = 'gridline' AND substr(day, 1, 10) = ?1 AND EXISTS (SELECT 1 FROM ghosts gv WHERE gv.game = runs.game AND gv.day = runs.day AND gv.player = runs.player AND abs(gv.time - runs.time) < 0.002) ORDER BY time LIMIT 50`).bind(day).all()).results || []);
+          const pg = resultsDay(SITE, day, results || [], today, await cached('starts/gridline/' + day, 120, () => startsOn(env, 'gridline', day))); if (pg) return short(pg);
         }
       }
       if (url.pathname === '/ads.txt') return text(SITE.adsenseClient ? `google.com, ${SITE.adsenseClient.replace(/^ca-/, '')}, DIRECT, f08c47fec0942fa0\n` : '# ads not set up yet\n');
       if (url.pathname === '/robots.txt') return text('User-agent: *\nAllow: /\nSitemap: https://hotlaple.fun/sitemap.xml\n');
       if (url.pathname === '/sitemap.xml') {
-        const { results } = await env.DB.prepare(`SELECT DISTINCT substr(day, 1, 10) AS d FROM runs WHERE game = 'gridline' AND substr(day, 1, 10) <= ?1 ORDER BY d DESC LIMIT 400`).bind(dayIn(ZONE)).all();
+        const results = await cached('sitemap/' + dayIn(ZONE), 3600, async () => (await await env.DB.prepare(`SELECT DISTINCT substr(day, 1, 10) AS d FROM runs WHERE game = 'gridline' AND substr(day, 1, 10) <= ?1 ORDER BY d DESC LIMIT 400`).bind(dayIn(ZONE)).all()).results || []);
         const paths = ['/', '/about', '/guides', ...GUIDES.map(g => '/guides/' + g.slug), '/results', ...(results || []).map(x => '/results/' + x.d), '/contact', '/privacy', '/terms'];
         return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${paths.map(p => `<url><loc>https://hotlaple.fun${p}</loc></url>`).join('')}</urlset>`, { headers: { 'content-type': 'application/xml' } });
       }
@@ -211,17 +230,19 @@ export default {
       const day = url.searchParams.get('day') || dayIn(ZONE);
       const player = url.searchParams.get('player') || '';
       const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit')) || 100));
-      const top = await env.DB.prepare(`SELECT player, name, time FROM runs WHERE game = ?1 AND day = ?2 AND EXISTS (SELECT 1 FROM ghosts gv WHERE gv.game = runs.game AND gv.day = runs.day AND gv.player = runs.player AND abs(gv.time - runs.time) < 0.002) ORDER BY time ASC LIMIT ?3`).bind(game, day, limit).all();
-      const total = await env.DB.prepare(`SELECT COUNT(*) AS n FROM runs WHERE game = ?1 AND day = ?2 AND EXISTS (SELECT 1 FROM ghosts gv WHERE gv.game = runs.game AND gv.day = runs.day AND gv.player = runs.player AND abs(gv.time - runs.time) < 0.002)`).bind(game, day).first();
-      let me = null;
+      const list = await cached(`board/${game}/${day}`, 20, async () => (await env.DB.prepare(`SELECT player, name, time FROM runs WHERE game = ?1 AND day = ?2 AND EXISTS (SELECT 1 FROM ghosts gv WHERE gv.game = runs.game AND gv.day = runs.day AND gv.player = runs.player AND abs(gv.time - runs.time) < 0.002) ORDER BY time ASC LIMIT 5000`).bind(game, day).all()).results || []);
+      let rows = list, me = null;
       if (player) {
-        const mine = await env.DB.prepare(`SELECT time FROM runs WHERE game = ?1 AND day = ?2 AND player = ?3`).bind(game, day, player).first();
+        const mine = await env.DB.prepare(`SELECT name, time FROM runs WHERE game = ?1 AND day = ?2 AND player = ?3`).bind(game, day, player).first();
         if (mine) {
-          const ahead = await env.DB.prepare(`SELECT COUNT(*) AS n FROM runs WHERE game = ?1 AND day = ?2 AND time < ?3 AND EXISTS (SELECT 1 FROM ghosts gv WHERE gv.game = runs.game AND gv.day = runs.day AND gv.player = runs.player AND abs(gv.time - runs.time) < 0.002)`).bind(game, day, mine.time).first();
-          me = { rank: ahead.n + 1, time: mine.time };
+          const at = list.findIndex(r => r.player === player);
+          if (at >= 0 && list[at].time !== mine.time) {   // their own newer time may not be in the cached list yet
+            rows = list.filter(r => r.player !== player).concat([{ player, name: mine.name, time: mine.time }]).sort((x, y) => x.time - y.time);
+          }
+          me = { rank: rows.filter(r => r.time < mine.time && r.player !== player).length + 1, time: mine.time };
         }
       }
-      return json(req, { top: top.results, total: total.n, me });
+      return json(req, { top: rows.slice(0, limit), total: rows.length, me });
     }
 
     if (req.method === 'POST' && url.pathname === '/start') {   // a race was started: public daily counter
@@ -230,13 +251,19 @@ export default {
       if (!GAMES[game] || !day || ![dayIn(ZONE), dayIn(ZONE, -1)].includes(day.split('~')[0]) || BOT.test(ua)) return json(req, { error: 'invalid' }, 400);
       const vid = await visitorId(req, env, day.slice(0, 10));
       // one device can add at most 400 starts a day, so nobody can pump the number
-      await env.DB.prepare(`INSERT INTO starts (game, day, vid, n) VALUES (?1, ?2, ?3, 1) ON CONFLICT(game, day, vid) DO UPDATE SET n = MIN(n + 1, 400)`).bind(game, day.slice(0, 10), vid).run();
+      const d = day.slice(0, 10);
+      const up = await env.DB.prepare(`INSERT INTO starts (game, day, vid, n) VALUES (?1, ?2, ?3, 1) ON CONFLICT(game, day, vid) DO UPDATE SET n = n + 1 WHERE n < 400 RETURNING n`).bind(game, d, vid).first();
+      if (up) {
+        await ensureTotals(env);
+        const r = await env.DB.prepare(`UPDATE daytotals SET n = n + 1 WHERE game = ?1 AND day = ?2`).bind(game, d).run();
+        if (!r.meta.changes) await startsOn(env, game, d);   // no total yet: start it from the per-device counts (which already include this one)
+      }
       return json(req, { ok: true });
     }
     if (req.method === 'GET' && url.pathname === '/starts') {
       const game = url.searchParams.get('game') || '', day = url.searchParams.get('day') || dayIn(ZONE);
       if (!GAMES[game]) return json(req, { error: 'invalid' }, 400);
-      const res = json(req, { day: day.slice(0, 10), n: await startsOn(env, game, day) }); res.headers.set('cache-control', 'public, max-age=15'); return res;
+      const res = json(req, { day: day.slice(0, 10), n: await cached(`starts/${game}/${day.slice(0, 10)}`, 15, () => startsOn(env, game, day)) }); res.headers.set('cache-control', 'public, max-age=15'); return res;
     }
 
     if (req.method === 'POST' && url.pathname === '/name') {

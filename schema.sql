@@ -50,3 +50,4 @@ CREATE TABLE IF NOT EXISTS pageviews (day TEXT NOT NULL, path TEXT NOT NULL, n I
 
 -- races started: one row per device per day, n = how many races it started (capped at 400)
 CREATE TABLE IF NOT EXISTS starts (game TEXT NOT NULL, day TEXT NOT NULL, vid TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (game, day, vid));
+CREATE TABLE IF NOT EXISTS daytotals (game TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (game, day));
