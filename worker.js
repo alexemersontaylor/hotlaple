@@ -230,7 +230,7 @@ export default {
       const day = url.searchParams.get('day') || dayIn(ZONE);
       const player = url.searchParams.get('player') || '';
       const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit')) || 100));
-      const list = await cached(`board/${game}/${day}`, 20, async () => (await env.DB.prepare(`SELECT player, name, time FROM runs WHERE game = ?1 AND day = ?2 AND EXISTS (SELECT 1 FROM ghosts gv WHERE gv.game = runs.game AND gv.day = runs.day AND gv.player = runs.player AND abs(gv.time - runs.time) < 0.002) ORDER BY time ASC LIMIT 5000`).bind(game, day).all()).results || []);
+      const list = await cached(`board/${game}/${day}`, 45, async () => (await env.DB.prepare(`SELECT player, name, time FROM runs WHERE game = ?1 AND day = ?2 AND EXISTS (SELECT 1 FROM ghosts gv WHERE gv.game = runs.game AND gv.day = runs.day AND gv.player = runs.player AND abs(gv.time - runs.time) < 0.002) ORDER BY time ASC LIMIT 5000`).bind(game, day).all()).results || []);
       let rows = list, me = null;
       if (player) {
         const mine = await env.DB.prepare(`SELECT name, time FROM runs WHERE game = ?1 AND day = ?2 AND player = ?3`).bind(game, day, player).first();
