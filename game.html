@@ -215,6 +215,10 @@ body.vert #stage{--vw:min(100vw,calc(100vh * 9 / 16));top:0!important;bottom:0;l
 @media (pointer:coarse) and (orientation:portrait){.rbtn.big{width:min(96px,25vw);height:min(96px,25vw)}.rbtn.gas{width:min(96px,25vw);height:min(96px,25vw)}.rbtn.brake{width:min(74px,19vw);height:min(74px,19vw)}.pad.r .rbtn.brake{margin-right:min(48px,12vw)}.steerbtns{gap:4px}.sdot{width:9px;height:9px}.rbtn.sm{width:50px;height:50px}
   .dash{bottom:calc(min(96px,25vw) + 36px + env(safe-area-inset-bottom))!important}}
 @media (max-height:500px){.rbtn.big,.rbtn.gas{width:92px;height:92px}.rbtn.brake{width:70px;height:70px}.pad.r .rbtn.brake{margin-right:46px}.rbtn.sm{width:46px;height:46px}.tmini{flex-direction:row}.pad.l,.pad.r{gap:8px}}
+.rwO{position:fixed;inset:0;z-index:80;background:rgba(10,14,18,.6);display:flex;align-items:center;justify-content:center;padding:20px}
+.rwC{background:#fff;color:#121a20;border-radius:20px;padding:22px 20px 16px;max-width:340px;width:100%;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.rwC b{font-size:20px;display:block;margin-bottom:6px}.rwC p{margin:0 0 16px;color:#5a6670;font-size:15px;line-height:1.4}
+.rwC button{display:block;width:100%;margin-top:8px}.rwN{background:none;border:0;color:#5a6670;font:inherit;font-weight:700;padding:10px;cursor:pointer}
 </style>
 </head>
 <body>
@@ -322,6 +326,47 @@ const LAUNCH = '2026-11-26', ZONE = 'America/Chicago', LAPS = 1;
 const API_URL = '', GAME = 'gridline';
 // Ads: your AdSense publisher id and slot ids. Blank = placeholders.
 const ADSENSE_CLIENT = '', AD_SLOTS = { left: '', right: '', top: '', bottom: '', board: '' };
+// Google H5 game ads: a full-screen ad between laps and an optional ad to unlock the top-3 ghosts. Off unless the server switches them on.
+const GAME_ADS = { breaks: false, rewards: false, every: 5 };
+const gpush = o => { try { (window.adsbygoogle = window.adsbygoogle || []).push(o); return true; } catch(e){ return false; } };
+let adReady = false;
+function adSetup(){ if (adReady || !(GAME_ADS.breaks || GAME_ADS.rewards)) return; adReady = true; gpush({ preloadAdBreaks: 'on', sound: 'on' }); }
+function adHush(on){ if (A && AC) A.master.gain.setTargetAtTime(on || muted ? 0 : .9, AC.currentTime, .05); }
+let lapsSinceAd = store.get('gl:adlaps', 0);
+// runs go() straight away, or after a full-screen ad once every few finished laps. If no ad comes (blocked, none to show), the game carries on.
+function maybeBreak(go){
+  if (!GAME_ADS.breaks || lapsSinceAd < GAME_ADS.every) return go();
+  let done = false, shown = false; const fin = () => { if (done) return; done = true; adHush(false); go(); };
+  adSetup();
+  const ok = gpush({ type: 'next', name: 'between_laps', beforeAd: () => { shown = true; adHush(true); }, afterAd: () => adHush(false),
+    adBreakDone: info => { if (info && info.breakStatus === 'viewed'){ lapsSinceAd = 0; store.set('gl:adlaps', 0); } fin(); } });
+  if (!ok) return fin();
+  setTimeout(() => { if (!shown) fin(); }, 1500);
+}
+// the top 3 ghosts on the board unlock for the day with one optional ad; if there's no ad to show, they unlock anyway
+let TOPPIDS = new Set();
+const topUnlocked = () => store.get('gl:top3:' + SEEDKEY, false);
+function gateTop(pid, name, go){
+  if (!GAME_ADS.rewards || !TOPPIDS.has(pid) || topUnlocked()) return go();
+  const unlock = () => { store.set('gl:top3:' + SEEDKEY, true); go(); };
+  let asked = false, done = false; const free = () => { if (!asked && !done){ done = true; unlock(); } };
+  adSetup();
+  const ok = gpush({ type: 'reward', name: 'top3_ghost',
+    beforeReward: showAd => { asked = true; rewardAsk(name, () => showAd(), () => {}); },
+    beforeAd: () => adHush(true), afterAd: () => adHush(false),
+    adViewed: () => { done = true; unlock(); toast('Top 3 ghosts unlocked for today'); },
+    adDismissed: () => { done = true; toast('Watch the whole ad to unlock the top 3 ghosts'); },
+    adBreakDone: () => free() });
+  if (!ok) return free();
+  setTimeout(free, 2500);
+}
+function rewardAsk(name, yes, no){
+  const o = document.createElement('div'); o.className = 'rwO';
+  o.innerHTML = '<div class="rwC"><b>Race the top 3?</b><p></p><button class="go rwY">Watch a short ad</button><button class="rwN">Not now</button></div>';
+  o.querySelector('p').textContent = `Watch one short ad to race ${name}'s ghost, and every top-3 ghost today.`;
+  o.querySelector('.rwY').onclick = () => { o.remove(); yes(); }; o.querySelector('.rwN').onclick = () => { o.remove(); no(); };
+  document.body.append(o);
+}
 
 /* ================= helpers ================= */
 const $ = id => document.getElementById(id);
@@ -1047,7 +1092,7 @@ function lightsOut(){
   if (keys.gas){ S.stall = .9; S.react = -1; say('Jump start! Wheelspin', 1300); buzz([40, 30, 40]); }   // holding the gas as the lights go green spins the wheels
 }
 function finish(){
-  S.phase = 'done'; sfx('finish');
+  S.phase = 'done'; sfx('finish'); lapsSinceAd++; store.set('gl:adlaps', lapsSinceAd);
   LASTLAP = { time: S.t, rec: rec.slice(), sec: (S.secs[0] || []).slice() };
   const t = S.t, pb = BEST.time == null || t < BEST.time;
   if (pb){ BEST.time = t; BEST.ghost = rec; const r2 = rec.slice(); setTimeout(() => ghostSubmit(t, r2).catch(() => {}), 2500); }
@@ -1153,6 +1198,7 @@ async function refreshBoard(){
     li.append(acts); return li; };
   if (!res){ if (BEST.time != null) list.append(row('?', { name: NAME, time: BEST.time, me: true })); const li = document.createElement('li'); li.className = 'msg2'; li.textContent = err ? 'Couldn\'t reach the rankings. Your time is saved; try again in a moment.' : (window.claude && !API_URL ? 'Sign in to Claude to join the global rankings. Your best time is saved on this device.' : 'Global rankings switch on once the leaderboard server is connected.'); list.append(li); $('eRank').textContent = '#–'; $('eRankSub').textContent = 'Global rank'; $('eTotal').textContent = ''; LB.last = null; return; }
   if (!res.top.length){ const li = document.createElement('li'); li.className = 'msg2'; li.textContent = 'No times yet today. Be the first!'; list.append(li); }
+  TOPPIDS = new Set(res.top.filter(x => !x.me).slice(0, 3).map(x => x.pid));
   let pr = 0; res.top.forEach((x, i) => { pr = i > 0 && x.time === res.top[i-1].time ? pr : i + 1; list.append(row(pr, x)); });
   if (res.rank && res.rank > res.top.length){ const g = document.createElement('li'); g.className = 'gap'; g.textContent = '⋯'; list.append(g); list.append(row(res.rank, res.meRow || { name: NAME, time: BEST.time, me: true })); }
   $('eTotal').textContent = res.total.toLocaleString() + (res.total === 1 ? ' driver' : ' drivers') + (STARTS.n != null && !PAST ? ' · ' + STARTS.n.toLocaleString() + ' races' : '');
@@ -1196,7 +1242,7 @@ addEventListener('keydown', e => {
   if (e.repeat) return;
   if (e.code === 'KeyR') recover();
   if (e.code === 'Escape' && !$('startO').classList.contains('on')){ goHome(); return; }
-  if (e.code === 'KeyF' || (e.code === 'Enter' && S.phase !== 'race' && S.phase !== 'count')) startRace();
+  if (e.code === 'Enter' && S.phase === 'done' && $('endO').classList.contains('on')) maybeBreak(startRace); else if (e.code === 'KeyF' || (e.code === 'Enter' && S.phase !== 'race' && S.phase !== 'count')) startRace();
   if (e.code === 'KeyC') toggleCam(); if (e.code === 'KeyG') toggleGhost(); if (e.code === 'KeyM') toggleMute();
 });
 addEventListener('keyup', e => { if (KMAP[e.code]) setKey(KMAP[e.code], 0); });
@@ -1247,7 +1293,7 @@ function goHome(){
   $('startO').classList.add('on'); $('sBest').textContent = BEST.time != null ? fmt(BEST.time) : '--';
 }
 $('homeBtn').onclick = goHome;
-$('restartBtn').onclick = startRace; $('startBtn').onclick = startRace; $('againBtn').onclick = startRace;
+$('restartBtn').onclick = startRace; $('startBtn').onclick = startRace; $('againBtn').onclick = () => maybeBreak(startRace);
 $('shareBtn').onclick = async () => {
   const m = medalFor(BEST.time), rk = LB.last && LB.last.rank ? `Rank #${LB.last.rank} of ${LB.last.total}\n` : '';
   const text = `HotLaple #${NUM} · ${V.gp} · ${(LEN/1000).toFixed(2)}km\n${fmt(BEST.time)} · ${m ? m[0] : 'No medal'}\n${rk}${BEST.tries} ${BEST.tries === 1 ? 'try' : 'tries'}\n${location.href.split('#')[0]}`;
@@ -1429,7 +1475,8 @@ function setRival(run, quiet){
   const x = document.createElement('button'); x.textContent = '✕'; x.title = 'Stop racing this ghost'; x.onclick = () => { setRival(null); toast('Ghost removed'); }; chip.append(n, d, x); chip.classList.add('on');
   if (!quiet) toast(`Racing ${run.name}'s ghost · ${fmt(run.time)}`);
 }
-async function raceGhost(x, btn){ const run = await getLap(x, btn); if (!run) return; setRival(run); $('endO').classList.remove('on'); if (S.phase !== 'race' && S.phase !== 'count') $('startO').classList.add('on'); }
+async function raceGhost(x, btn){ const run = await getLap(x, btn); if (!run) return; gateTop(x.pid, x.name, () => raceGhostGo(run)); }
+function raceGhostGo(run){ setRival(run); $('endO').classList.remove('on'); if (S.phase !== 'race' && S.phase !== 'count') $('startO').classList.add('on'); }
 async function watchLap(x, btn){ const run = await getLap(x, btn); if (!run) return; RPL.watch = run; startReplayMode({ total: 1, runs: [run] }); playReplay(false); }
 { const sv = store.get('gl:rival:' + SEEDKEY, null); if (sv && sv.g && !REPLAY){ try { setRival(lapRun(sv, sv.pid), true); } catch(e){} } }
 
@@ -1504,7 +1551,7 @@ function exitWatch(toRival){
   $('bc').style.display = 'none'; $('rpBack').classList.remove('on'); $('rpO').classList.remove('on'); $('rpRival').style.display = 'none'; $('rpDone').innerHTML = ''; $('rpPlay').textContent = 'Play replay';
   $('rpO').querySelector('.logo').innerHTML = 'Daily<i>replay</i>'; $('rpExit').textContent = 'Back to the game'; $('hud').style.display = ''; for (const p of document.querySelectorAll('.pad')) p.style.display = ''; $('steerArea').style.display = ''; car.visible = true; GLIGHTS.forEach(m => m.color.setHex(0x2a0a0a));
   if (A) A.master.gain.setTargetAtTime(muted ? 0 : .9, AC.currentTime, .1);
-  if (toRival && w){ setRival({ pid: w.pid, name: w.name, time: w.time, liv: w.liv, g: w.g, gs: w.gs, sec: w.sec }); $('startO').classList.add('on'); } else openRank(false);
+  if (toRival && w) gateTop(w.pid, w.name, () => { setRival({ pid: w.pid, name: w.name, time: w.time, liv: w.liv, g: w.g, gs: w.gs, sec: w.sec }); $('startO').classList.add('on'); }); else openRank(false);
 }
 $('rpBack').onclick = () => exitWatch();
 $('rpPlay').onclick = () => playReplay(false); $('saveVidBtn').onclick = () => myLapVideo(); $('saveVidX').onclick = () => { $('saveVid').hidden = true; };

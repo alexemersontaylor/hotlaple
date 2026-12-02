@@ -10,5 +10,10 @@ export const SITE = {
   adsenseClient: 'ca-pub-9362722922688516',
   gameAds: false,
   slots: { left: '', right: '', top: '', bottom: '', board: '' },
+  // Google H5 game ads (need gameAds: true, and the site accepted for H5 Games Ads in AdSense):
+  //   breaks: a full-screen ad when starting the next lap, once every `every` finished laps (never mid-race)
+  //   rewards: an optional ad that unlocks racing the top-3 ghosts for the day (free if there's no ad to show)
+  //   test: true shows Google's test ads instead of real ones, to check it works before going live
+  h5: { breaks: false, rewards: false, every: 5, test: false },
   contact: 'alexanderemersontaylor@gmail.com',
 };
