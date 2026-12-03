@@ -710,13 +710,13 @@ function ribbon(nc, at, col, mat, shadow){
 const GLIGHTS = [], FLAGS = [], STANDS = [];
 // ---- sponsor billboards: the bridge over the track, three big boards at the heaviest braking zones, and the fence boards.
 // Sold ones come from the server (/sponsors.json); unsold big boards advertise the space itself.
-const BOARDS = { bridge: [], corner: [], fence: [] };
+const BOARDS = { bridge: [], corner: [], fence: [], start: [] };
 function paintBoard(cv, tex, sp, kind){
   const x = cv.getContext('2d'), w = cv.width, h = cv.height;
   const text = (t, size, col, y, font) => { x.fillStyle = col; let fs = size; x.font = `${font || 'italic 900'} ${fs}px Rubik, Arial`; while (x.measureText(t).width > w * .9 && fs > 10){ fs -= 2; x.font = `${font || 'italic 900'} ${fs}px Rubik, Arial`; } x.fillText(t, w/2, y); };
   x.textAlign = 'center'; x.textBaseline = 'middle';
   if (!sp){
-    if (kind !== 'corner') return;
+    if (kind !== 'corner' && kind !== 'start') return;
     x.fillStyle = '#121a20'; x.fillRect(0, 0, w, h); x.fillStyle = '#ffcc00'; x.fillRect(0, h - 22, w, 22);
     text('YOUR AD HERE', 118, '#ffcc00', h*.4); text('hotlaple.fun/sponsor', 50, '#ffffff', h*.76, '800'); tex.needsUpdate = true; return;
   }
@@ -732,6 +732,7 @@ async function loadSponsors(){
   await Promise.all(list.map(sp => sp.img ? new Promise(ok => { const im = new Image(); im.onload = () => { sp.imgEl = im; ok(); }; im.onerror = () => ok(); im.src = sp.img; }) : null));
   const of = kind => list.filter(sp => (sp.slots || []).includes(kind));
   of('bridge').forEach((sp, k) => { const b = BOARDS.bridge[k]; if (b) paintBoard(b.cv, b.tex, sp, 'bridge'); });
+  const ss = of('start'); if (ss.length) BOARDS.start.forEach((b, k) => { const sp = ss[k % ss.length]; paintBoard(b.cv, b.tex, sp, 'start'); });
   const cs = of('corner'); if (cs.length) BOARDS.corner.forEach((b, k) => { const sp = cs[k] || (cs.length === 1 ? cs[0] : null); if (sp) paintBoard(b.cv, b.tex, sp, 'corner'); });
   const fs = of('fence'); if (fs.length) BOARDS.fence.forEach((m, k) => { if (k < Math.min(BOARDS.fence.length, fs.length * 3)){ const sp = fs[k % fs.length]; paintBoard(m.map.image, m.map, sp, 'fence'); } });
 }
@@ -796,6 +797,16 @@ async function loadSponsors(){
         // face back up the straight, turned a little toward the track so drivers see it square on
         g.position.set(x, y, z); g.rotation.y = Math.atan2(-TX[i], -TZ[i]) - sd * .35; scene.add(g);
         BLOCK.push([x, z, 14]); for (const bk of [15, 30, 45]){ const k2 = wi(i - Math.round(bk/DS)), u2 = sd * (W + RA[k2] + 5); BLOCK.push([PX[k2] + NX[k2]*u2, PZ[k2] + NZ[k2]*u2, 7]); }   /* and keep the view to it clear */ BOARDS.corner.push({ cv, tex }); paintBoard(cv, tex, null, 'corner'); break; } } }
+  // two billboards just past the start line, left and right, angled toward the grid so drivers see them on the lights
+  { const i = wi(Math.round(40/DS)), legM = flat(0x2b3138), backM = flat(0x3a4148);
+    for (const sd of [-1, 1]){ const RA = sd > 0 ? RP : RN, u = sd * (W + RA[i] + 1.2), [x, z] = [PX[i] + NX[i]*u, PZ[i] + NZ[i]*u];
+      const y = trackY(i, sd*W) - .3, g = new THREE.Group(), bw = 14, bh = 4.2, lift = 2.4;
+      const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 308; const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 4;
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), new THREE.MeshBasicMaterial({ map: tex })); face.position.set(0, lift + bh/2, .16); g.add(face);
+      const box = new THREE.Mesh(new THREE.BoxGeometry(bw + .4, bh + .4, .3), backM); box.position.set(0, lift + bh/2, 0); box.castShadow = true; g.add(box);
+      for (const lx of [-bw/3, bw/3]){ const leg = new THREE.Mesh(new THREE.BoxGeometry(.4, lift + 1, .4), legM); leg.position.set(lx, (lift + 1)/2 - .5, -.1); g.add(leg); }
+      g.position.set(x, y, z); g.rotation.y = Math.atan2(-TX[i], -TZ[i]) - sd * .62; scene.add(g);
+      BLOCK.push([x, z, 9]); BOARDS.start.push({ cv, tex }); paintBoard(cv, tex, null, 'start'); } }
   { const tyres = []; for (const s of [-1, 1]){ const RA = s > 0 ? RP : RN, GA = s > 0 ? GP : GN; for (let i=0;i<N;i+=Math.max(1, Math.round(.8/DS))){ if (!GA[i]) continue; const [x, z] = at(i, s*(W + RA[i] - .45)), y = trackY(i, s*W); for (let r=0;r<(MOBILE ? 2 : 3);r++) tyres.push([x, y + .15 + r*.3, z, r === 2 ? (Math.floor(i*DS/3) % 2 ? 0xf2f2f2 : V.wall) : 0x161616]); } }
     const tm = new THREE.InstancedMesh(new THREE.CylinderGeometry(.38, .38, .3, 10), new THREE.MeshLambertMaterial(), Math.max(1, tyres.length)); tyres.forEach((t, k) => { mx.makeTranslation(t[0], t[1], t[2]); tm.setMatrixAt(k, mx); tm.setColorAt(k, cc.setHex(t[3])); }); tm.count = tyres.length; scene.add(tm); }
   // fence posts
