@@ -332,7 +332,7 @@ const gpush = o => { try { (window.adsbygoogle = window.adsbygoogle || []).push(
 let adReady = false;
 function adSetup(){ if (adReady || !(GAME_ADS.breaks || GAME_ADS.rewards)) return; adReady = true; gpush({ preloadAdBreaks: 'on', sound: 'on' }); }
 function adHush(on){ if (A && AC) A.master.gain.setTargetAtTime(on || muted ? 0 : .9, AC.currentTime, .05); }
-let lapsSinceAd = store.get('gl:adlaps', 0);
+let lapsSinceAd = 0; try { lapsSinceAd = +JSON.parse(localStorage.getItem('gl:adlaps')) || 0; } catch(e){}
 // runs go() straight away, or after a full-screen ad once every few finished laps. If no ad comes (blocked, none to show), the game carries on.
 function maybeBreak(go){
   if (!GAME_ADS.breaks || lapsSinceAd < GAME_ADS.every) return go();
