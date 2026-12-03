@@ -64,7 +64,7 @@ kbd{font:700 13px Rubik,system-ui,sans-serif;background:#e6ebef;border-radius:6p
 <main>
 ${body}
 </main>
-<footer><a href="/">Play</a><a href="/about">How to play</a><a href="/guides">Guides</a><a href="/results">Results</a><a href="/contact">Contact</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a> © ${new Date().getUTCFullYear()} HotLaple</footer>
+<footer><a href="/">Play</a><a href="/about">How to play</a><a href="/guides">Guides</a><a href="/results">Results</a><a href="/contact">Contact</a><a href="/sponsor">Advertise</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a> © ${new Date().getUTCFullYear()} HotLaple</footer>
 </body>
 </html>`;
 }
@@ -387,4 +387,41 @@ export function notFoundPage(site) {
 <p><a class="play" href="/">Race today's track</a></p>
 <p>Or try the <a href="/guides">racing guides</a> or <a href="/results">daily results</a>.</p>
 `, { ...site, adsenseClient: '' }, '/404');
+}
+
+export function sponsorPage(site, st, prices) {
+  const n = v => Number(v || 0).toLocaleString('en-US');
+  const price = p => p ? esc(p) : 'Ask for pricing';
+  const mail = site.contact ? `mailto:${site.contact}?subject=${encodeURIComponent('HotLaple billboard')}` : '/contact';
+  return shell('Advertise on HotLaple', 'Put your brand on the billboards of a daily F1-style racing game played thousands of times a day.', `
+<h1>Your brand, on the track</h1>
+<p class="lede">HotLaple is a free daily F1-style racing game. Every day there's a new track, and players race it again and again to climb the leaderboard. Your billboard sits right on the circuit, where every driver passes it on every lap.</p>
+<div class="stats">
+<div><b>${n(st.visitors)}</b><span>players a day</span></div>
+<div><b>${n(st.races)}</b><span>races a day</span></div>
+<div><b>${n(st.views)}</b><span>billboard passes a month (est.)</span></div>
+</div>
+<p class="small">Averages over the last ${st.days} days, counted by HotLaple's own servers. Players race about ${n(st.perPlayer)} laps each per day.</p>
+<h2>Placements</h2>
+<div class="spot"><img src="/sponsor/corner.jpg" alt="A big billboard at a braking zone" loading="lazy" width="960" height="600">
+<h3>Braking-zone billboards · ${price(prices.corner)}</h3>
+<p>Three big boards facing the drivers at the heaviest braking points on every track, where players are slowing down and looking ahead. Your artwork appears on all three.</p></div>
+<div class="spot"><img src="/sponsor/bridge.jpg" alt="The sponsor bridge over the track" loading="lazy" width="960" height="600">
+<h3>Track bridge · ${price(prices.bridge)}</h3>
+<p>The banner on the bridge over the track, on both sides. Every car drives straight under it, every lap. It also shows in replays and in the daily highlight videos posted on social media.</p></div>
+<div class="spot">
+<h3>Fence boards · ${price(prices.fence)}</h3>
+<p>The boards along the trackside fences on the straights. A lower-cost way to be seen on every lap.</p></div>
+<h2>How it works</h2>
+<ul>
+<li>Send your logo or artwork (a wide image works best, or just your name and colours) and the dates you want.</li>
+<li>Your billboard goes live on every track for the whole period. No code or setup on your side.</li>
+<li>We send you the numbers: races and players on each day your board was up.</li>
+<li>Family-friendly brands only: no gambling, alcohol, vaping or adult content.</li>
+</ul>
+<p><a class="play" href="${esc(mail)}">Get in touch</a></p>
+<style>.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0 6px}.stats div{background:#f0f3f5;border-radius:14px;padding:14px 10px;text-align:center}.stats b{display:block;font-size:26px}.stats span{font-size:13px;color:#5a6670}
+.small{font-size:13px;color:#5a6670}.spot{margin:18px 0}.spot img{width:100%;height:auto;border-radius:14px;display:block;margin-bottom:8px}.spot h3{margin:6px 0 4px}
+@media (max-width:560px){.stats{grid-template-columns:1fr}}</style>
+`, site, '/sponsor', true);
 }

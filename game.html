@@ -264,7 +264,7 @@ body.vert #stage{--vw:min(100vw,calc(100vh * 9 / 16));top:0!important;bottom:0;l
   <button class="go alt" id="pastBtn">Past tracks</button>
   <button class="go alt" id="revBtn" style="display:none">Review upcoming tracks</button>
   <button class="go alt" id="rplBtn" style="display:none">Daily replays</button>
-  <p class="foot"><a href="https://hotlaple.fun/about" target="_blank" rel="noopener">How to play</a> · <a href="https://hotlaple.fun/guides" target="_blank" rel="noopener">Guides</a> · <a href="https://hotlaple.fun/results" target="_blank" rel="noopener">Results</a> · <a href="https://hotlaple.fun/contact" target="_blank" rel="noopener">Contact</a> · <a href="https://hotlaple.fun/privacy" target="_blank" rel="noopener">Privacy</a></p>
+  <p class="foot"><a href="https://hotlaple.fun/about" target="_blank" rel="noopener">How to play</a> · <a href="https://hotlaple.fun/guides" target="_blank" rel="noopener">Guides</a> · <a href="https://hotlaple.fun/results" target="_blank" rel="noopener">Results</a> · <a href="https://hotlaple.fun/sponsor" target="_blank" rel="noopener">Advertise</a> · <a href="https://hotlaple.fun/contact" target="_blank" rel="noopener">Contact</a> · <a href="https://hotlaple.fun/privacy" target="_blank" rel="noopener">Privacy</a></p>
 </div></div>
 
 <div class="overlay rank" id="revO"><div class="card wide">
@@ -600,7 +600,8 @@ function poseOnRoad(obj, x, y, z, h, hint){
 }
 function surfAt(i, u){ const au = Math.abs(u); if (au <= W) return 0; const p = u >= 0; if (au <= W + 1.3 && (p ? KP : KN)[i]) return 1; if ((p ? GP : GN)[i] && au > W + 2.2) return 3; return V.paved ? 4 : 2; }
 // is a scenery spot clear of every part of the track (beyond the walls)?
-function clearOf(x, z, m){ const l = locateGlobal(x, z); return Math.abs(l.u) > W + runAt(l.fi, l.u) + m; }
+const BLOCK = [];   // spots scenery must keep clear of (the big billboards)
+function clearOf(x, z, m){ for (const b of BLOCK) if ((x - b[0])**2 + (z - b[1])**2 < (b[2] + m)**2) return false; const l = locateGlobal(x, z); return Math.abs(l.u) > W + runAt(l.fi, l.u) + m; }
 
 /* ================= three setup ================= */
 const STAGE = $('stage'), stageW = () => STAGE.clientWidth || innerWidth, stageH = () => STAGE.clientHeight || innerHeight;
@@ -707,6 +708,33 @@ function ribbon(nc, at, col, mat, shadow){
 
 /* ================= scenery ================= */
 const GLIGHTS = [], FLAGS = [], STANDS = [];
+// ---- sponsor billboards: the bridge over the track, three big boards at the heaviest braking zones, and the fence boards.
+// Sold ones come from the server (/sponsors.json); unsold big boards advertise the space itself.
+const BOARDS = { bridge: [], corner: [], fence: [] };
+function paintBoard(cv, tex, sp, kind){
+  const x = cv.getContext('2d'), w = cv.width, h = cv.height;
+  const text = (t, size, col, y, font) => { x.fillStyle = col; let fs = size; x.font = `${font || 'italic 900'} ${fs}px Rubik, Arial`; while (x.measureText(t).width > w * .9 && fs > 10){ fs -= 2; x.font = `${font || 'italic 900'} ${fs}px Rubik, Arial`; } x.fillText(t, w/2, y); };
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  if (!sp){
+    if (kind !== 'corner') return;
+    x.fillStyle = '#121a20'; x.fillRect(0, 0, w, h); x.fillStyle = '#ffcc00'; x.fillRect(0, h - 22, w, 22);
+    text('YOUR AD HERE', 118, '#ffcc00', h*.4); text('hotlaple.fun/sponsor', 50, '#ffffff', h*.76, '800'); tex.needsUpdate = true; return;
+  }
+  x.fillStyle = sp.bg || '#ffffff'; x.fillRect(0, 0, w, h);
+  if (sp.imgEl){ const im = sp.imgEl, r = Math.min(w / im.width, h / im.height); x.drawImage(im, (w - im.width*r)/2, (h - im.height*r)/2, im.width*r, im.height*r); }
+  else text(sp.text || sp.name, h * .62, sp.fg || '#121a20', h * .54);
+  tex.needsUpdate = true;
+}
+async function loadSponsors(){
+  if (!API_URL) return;
+  let list = []; try { list = await (await fetch(API_URL + '/sponsors.json')).json(); } catch(e){ return; }
+  if (!Array.isArray(list) || !list.length) return;
+  await Promise.all(list.map(sp => sp.img ? new Promise(ok => { const im = new Image(); im.onload = () => { sp.imgEl = im; ok(); }; im.onerror = () => ok(); im.src = sp.img; }) : null));
+  const of = kind => list.filter(sp => (sp.slots || []).includes(kind));
+  of('bridge').forEach((sp, k) => { const b = BOARDS.bridge[k]; if (b) paintBoard(b.cv, b.tex, sp, 'bridge'); });
+  const cs = of('corner'); if (cs.length) BOARDS.corner.forEach((b, k) => { const sp = cs[k] || (cs.length === 1 ? cs[0] : null); if (sp) paintBoard(b.cv, b.tex, sp, 'corner'); });
+  const fs = of('fence'); if (fs.length) BOARDS.fence.forEach((m, k) => { if (k < Math.min(BOARDS.fence.length, fs.length * 3)){ const sp = fs[k % fs.length]; paintBoard(m.map.image, m.map, sp, 'fence'); } });
+}
 {
   const mx = new THREE.Matrix4(), q = new THREE.Quaternion(), e3 = new THREE.Euler(), sc = new THREE.Vector3(), ps = new THREE.Vector3(), cc = new THREE.Color();
   const tint = (hex, j) => cc.setHex(hex).offsetHSL(rr(-.02, .02), rr(-.05, .05), rr(-j, j));
@@ -745,6 +773,7 @@ const GLIGHTS = [], FLAGS = [], STANDS = [];
   // billboards on the fence along the straights, braking boards before the big stops, tyre walls in the gravel
   const SPON = [['VELOX', '#e0392b', '#fff'], ['KESTREL OIL', '#121a20', '#ffcc00'], ['NOVA FUEL', '#1e5bff', '#fff'], ['ORBIT', '#ffffff', '#121a20'], ['MERIDIAN', '#00a86b', '#fff'], ['TITAN TYRES', '#ffcc00', '#121a20'], ['HALCYON', '#7a3cff', '#fff'], ['HOTLAPLE', '#ff8a00', '#121a20']];
   const sponM = SPON.map(([t, bg, fg]) => { const cv = document.createElement('canvas'); cv.width = 512; cv.height = 80; const x = cv.getContext('2d'); x.fillStyle = bg; x.fillRect(0,0,512,80); x.fillStyle = fg; x.font = 'italic 900 52px Rubik, Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, 256, 44); return new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(cv) }); });
+  BOARDS.fence = sponM;
   const bbG = new THREE.PlaneGeometry(9, 1.4); let side = 1;
   for (let i=0;i<N;i+=Math.round(70/DS)){ if (Math.abs(SM[i]) > 1/400) continue; side = -side; const RA = side > 0 ? RP : RN, u = side * (W + RA[i] - .05), [x, z] = at(i, u), b = new THREE.Mesh(bbG, sponM[Math.floor(R()*sponM.length)]);
     b.position.set(x, trackY(i, side*W) + 1.85, z); b.rotation.y = Math.atan2(-NX[i]*side, -NZ[i]*side); scene.add(b); }
@@ -753,6 +782,20 @@ const GLIGHTS = [], FLAGS = [], STANDS = [];
     const s = c.dir > 0 ? 1 : -1; [150, 100, 50].forEach((d, j) => { const i = wi(c.i - Math.round(d/DS)), u = s * (W + 3), [x, z] = at(i, u), y = trackY(i, s*W);
       const b = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.1), boardM[j]); b.position.set(x, y + 1.3, z); b.rotation.y = Math.atan2(-TX[i], -TZ[i]); scene.add(b);
       const post = new THREE.Mesh(new THREE.BoxGeometry(.12, 1, .12), flat(0x444a50)); post.position.set(x, y + .4, z); scene.add(post); }); }
+  { const picks = CORNERS.map((c, k) => ({ c, straight: wi(c.i - CORNERS[(k + CORNERS.length - 1) % CORNERS.length].e) * DS })).filter(o => o.straight > 120).sort((a, b) => b.straight - a.straight).slice(0, 3);
+    const legM = flat(0x2b3138), backM = flat(0x3a4148);
+    for (const { c } of picks){ const sd = c.dir > 0 ? -1 : 1, RA = sd > 0 ? RP : RN;
+      for (const back of [60, 85, 40]){ const i = wi(c.i - Math.round(back/DS)), u = sd * (W + RA[i] + 8), [x, z] = [PX[i] + NX[i]*u, PZ[i] + NZ[i]*u];
+        if (BLOCK.some(b => (x - b[0])**2 + (z - b[1])**2 < 900) || !clearOf(x, z, 3)) continue;
+        const l = locateGlobal(x, z), y = Math.max(groundY(l.fi, l.u, x, z), trackY(i, sd*W) - 1);
+        const g = new THREE.Group(), bw = 18, bh = 5, lift = 5.5;
+        const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 284; const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 4;
+        const face = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), new THREE.MeshBasicMaterial({ map: tex })); face.position.set(0, lift + bh/2, .16); g.add(face);
+        const box = new THREE.Mesh(new THREE.BoxGeometry(bw + .4, bh + .4, .3), backM); box.position.set(0, lift + bh/2, 0); box.castShadow = true; g.add(box);
+        for (const lx of [-bw/3, bw/3]){ const leg = new THREE.Mesh(new THREE.BoxGeometry(.45, lift + 1, .45), legM); leg.position.set(lx, (lift + 1)/2 - .5, -.1); leg.castShadow = true; g.add(leg); }
+        // face back up the straight, turned a little toward the track so drivers see it square on
+        g.position.set(x, y, z); g.rotation.y = Math.atan2(-TX[i], -TZ[i]) - sd * .35; scene.add(g);
+        BLOCK.push([x, z, 14]); for (const bk of [15, 30, 45]){ const k2 = wi(i - Math.round(bk/DS)), u2 = sd * (W + RA[k2] + 5); BLOCK.push([PX[k2] + NX[k2]*u2, PZ[k2] + NZ[k2]*u2, 7]); }   /* and keep the view to it clear */ BOARDS.corner.push({ cv, tex }); paintBoard(cv, tex, null, 'corner'); break; } } }
   { const tyres = []; for (const s of [-1, 1]){ const RA = s > 0 ? RP : RN, GA = s > 0 ? GP : GN; for (let i=0;i<N;i+=Math.max(1, Math.round(.8/DS))){ if (!GA[i]) continue; const [x, z] = at(i, s*(W + RA[i] - .45)), y = trackY(i, s*W); for (let r=0;r<(MOBILE ? 2 : 3);r++) tyres.push([x, y + .15 + r*.3, z, r === 2 ? (Math.floor(i*DS/3) % 2 ? 0xf2f2f2 : V.wall) : 0x161616]); } }
     const tm = new THREE.InstancedMesh(new THREE.CylinderGeometry(.38, .38, .3, 10), new THREE.MeshLambertMaterial(), Math.max(1, tyres.length)); tyres.forEach((t, k) => { mx.makeTranslation(t[0], t[1], t[2]); tm.setMatrixAt(k, mx); tm.setColorAt(k, cc.setHex(t[3])); }); tm.count = tyres.length; scene.add(tm); }
   // fence posts
@@ -773,7 +816,8 @@ const GLIGHTS = [], FLAGS = [], STANDS = [];
     if (bi >= 0){ const i = bi, h = Math.atan2(TX[i], TZ[i]), y0 = trackY(i, 0), wl = W + RN[i] + 1.2, wr = W + RP[i] + 1.2, span = wl + wr, mid = (wr - wl) / 2, dk = flat(0x2b3138);
       const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 96; const x = cv.getContext('2d'); const sp = [['TITAN TYRES', '#ffcc00', '#121a20'], ['NOVA FUEL', '#1e5bff', '#fff'], ['VELOX', '#e0392b', '#fff']][Math.floor(R()*3)]; x.fillStyle = sp[1]; x.fillRect(0,0,1024,96); x.fillStyle = sp[2]; x.font = 'italic 900 70px Rubik, Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(sp[0], 512, 52);
       const g = new THREE.Group(); const deck = new THREE.Mesh(new THREE.BoxGeometry(span + 1, 2.2, 3), new THREE.MeshLambertMaterial({ color: 0xffffff })); deck.position.set(mid, 8.6, 0); g.add(deck);
-      for (const zz of [-1.51, 1.51]){ const sign = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(span, 34), 1.9), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv) })); sign.position.set(mid, 8.6, zz); sign.rotation.y = zz < 0 ? Math.PI : 0; g.add(sign); }
+      const btex = new THREE.CanvasTexture(cv); BOARDS.bridge.push({ cv, tex: btex });
+      for (const zz of [-1.51, 1.51]){ const sign = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(span, 34), 1.9), new THREE.MeshBasicMaterial({ map: btex })); sign.position.set(mid, 8.6, zz); sign.rotation.y = zz < 0 ? Math.PI : 0; g.add(sign); }
       for (const xx of [-wl, wr]){ const leg = new THREE.Mesh(new THREE.BoxGeometry(1.4, 9.8, 3.4), dk); leg.position.set(-xx, 4.9 - .3, 0); leg.castShadow = true; g.add(leg); }
       const rail = new THREE.Mesh(new THREE.BoxGeometry(span + 1, .9, 3), new THREE.MeshLambertMaterial({ color: 0x8f979e, transparent: true, opacity: .5 })); rail.position.set(mid, 10.15, 0); g.add(rail);
       g.position.set(PX[i], y0, PZ[i]); g.rotation.y = h; deck.castShadow = true; scene.add(g); g.children[0].position.x = -mid; g.children[1].position.x = -mid; g.children[2].position.x = -mid; rail.position.x = -mid; } }
@@ -1155,7 +1199,7 @@ function startsPaint(){
 async function startsFetch(){ if (!API_URL || PAST || PREVIEW) return; try { const r = await tmo(fetch(`${API_URL}/starts?game=${GAME}&day=${encodeURIComponent(SEEDKEY)}`), 6000); if (r.ok){ STARTS.n = Math.max(STARTS.n || 0, (await r.json()).n | 0); startsPaint(); } } catch(e){} }
 function startsPing(){ if (!API_URL || PAST || PREVIEW) return; STARTS.n = (STARTS.n || 0) + 1; startsPaint();
   try { fetch(`${API_URL}/start`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ game: GAME, day: SEEDKEY }), keepalive: true }).catch(() => {}); } catch(e){} }
-startsFetch(); setInterval(() => { if (!document.hidden && S.phase !== 'race' && S.phase !== 'count') startsFetch(); }, 45000);
+startsFetch(); loadSponsors(); setInterval(() => { if (!document.hidden && S.phase !== 'race' && S.phase !== 'count') startsFetch(); }, 45000);
 (async () => { if (API_URL || !(window.claude && claude.use)) return; try { const db = await claude.use('db'), user = await claude.use('user'); const uid = user ? await user.id() : null; if (db && uid){ LB.db = db; LB.uid = uid; LB.mode = 'claude'; if ($('endO').classList.contains('on')) refreshBoard(); } } catch(e){} })();
 function withTimeout(p, ms){ return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]); }
 async function lbSubmit(time){
