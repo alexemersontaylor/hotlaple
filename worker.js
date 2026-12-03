@@ -199,7 +199,7 @@ export default {
           const best = Math.max(t.races, y.races);
           return { today: t, yday: y, views: best * 30, perPlayer: t.visitors ? Math.round(t.races / t.visitors) : y.visitors ? Math.round(y.races / y.visitors) : 0 };
         });
-        return html(sponsorPage(SITE, st, SPONSOR_PRICES));
+        return new Response(sponsorPage(SITE, st, SPONSOR_PRICES), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' } });
       }
       if (url.pathname === '/leaderboard') return Response.redirect('https://hotlaple.fun/results/' + dayIn(ZONE), 302);
       if (url.pathname === '/guides') return html(guidesIndex(SITE));
