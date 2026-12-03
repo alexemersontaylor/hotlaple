@@ -397,11 +397,11 @@ export function sponsorPage(site, st, prices) {
 <h1>Your brand, on the track</h1>
 <p class="lede">HotLaple is a free daily F1-style racing game. Every day there's a new track, and players race it again and again to climb the leaderboard. Your billboard sits right on the circuit, where every driver passes it on every lap.</p>
 <div class="stats">
-<div><b>${n(st.visitors)}</b><span>players a day</span></div>
-<div><b>${n(st.races)}</b><span>races a day</span></div>
-<div><b>${n(st.views)}</b><span>billboard passes a month (est.)</span></div>
+<div><b>${n(st.today.races)}</b><span>races today so far</span></div>
+<div><b>${n(st.today.visitors)}</b><span>players today so far</span></div>
+<div><b>${n(st.views)}</b><span>passes of each board a month (est.)</span></div>
 </div>
-<p class="small">Averages over the last ${st.days} days, counted by HotLaple's own servers. Players race about ${n(st.perPlayer)} laps each per day.</p>
+<p class="small">Yesterday: ${n(st.yday.races)} races by ${n(st.yday.visitors)} players. Players race about ${n(st.perPlayer)} laps each per day, and every lap passes every board. Live numbers from HotLaple's own servers, updated every 10 minutes.</p>
 <h2>Placements</h2>
 <div class="spot"><img src="/sponsor/corner.jpg" alt="A big billboard at a braking zone" loading="lazy" width="960" height="600">
 <h3>Braking-zone billboards · ${price(prices.corner)}</h3>

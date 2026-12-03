@@ -191,11 +191,13 @@ export default {
       if (SPONSOR_SHOTS[url.pathname]) return new Response(Uint8Array.from(atob(SPONSOR_SHOTS[url.pathname]), c => c.charCodeAt(0)), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=86400' } });
       if (url.pathname === '/sponsor'){
         const today = dayIn(ZONE), from = new Date(Date.parse(today + 'T12:00:00Z') - 7 * 864e5).toISOString().slice(0, 10);
-        const st = await cached('sponsorstats/' + today, 3600, async () => {
-          const v = (await env.DB.prepare(`SELECT day, COUNT(*) AS n FROM visits WHERE day >= ?1 AND day < ?2 GROUP BY day`).bind(from, today).all()).results || [];
-          const r = (await env.DB.prepare(`SELECT day, SUM(n) AS n FROM starts WHERE game = 'gridline' AND day >= ?1 AND day < ?2 GROUP BY day`).bind(from, today).all()).results || [];
-          const days = Math.max(1, v.length), visitors = Math.round(v.reduce((a, x) => a + x.n, 0) / days), races = Math.round(r.reduce((a, x) => a + x.n, 0) / Math.max(1, r.length));
-          return { days, visitors, races, views: races * 30, perPlayer: visitors ? Math.round(races / visitors) : 0 };
+        // a fast-growing game: show today so far and yesterday, not a long average that lags behind
+        const yday = new Date(Date.parse(today + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10);
+        const st = await cached('sponsorstats/' + today + '/' + Math.floor(Date.now() / 6e5), 600, async () => {
+          const vis = async d => (await env.DB.prepare(`SELECT COUNT(*) AS n FROM visits WHERE day = ?1`).bind(d).first()).n || 0;
+          const t = { visitors: await vis(today), races: await startsOn(env, 'gridline', today) }, y = { visitors: await vis(yday), races: await startsOn(env, 'gridline', yday) };
+          const best = Math.max(t.races, y.races);
+          return { today: t, yday: y, views: best * 30, perPlayer: t.visitors ? Math.round(t.races / t.visitors) : y.visitors ? Math.round(y.races / y.visitors) : 0 };
         });
         return html(sponsorPage(SITE, st, SPONSOR_PRICES));
       }
