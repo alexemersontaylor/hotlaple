@@ -405,7 +405,7 @@ export function sponsorPage(site, st, prices) {
 <h2>Placements</h2>
 <div class="spot"><img src="/sponsor/start.jpg" alt="Billboards either side of the start line" loading="lazy" width="960" height="600">
 <h3>Start-line billboards · ${price(prices.start)}</h3>
-<p>Two boards either side of the track just past the start line. Every driver stares straight at them while the start lights count down, before every single race.</p></div>
+<p>Two boards either side of the track, right in front of the start gantry. Every driver stares straight at them while the start lights count down, before every single race.</p></div>
 <div class="spot"><img src="/sponsor/corner.jpg" alt="A big billboard at a braking zone" loading="lazy" width="960" height="600">
 <h3>Braking-zone billboards · ${price(prices.corner)}</h3>
 <p>Three big boards facing the drivers at the heaviest braking points on every track, where players are slowing down and looking ahead. Your artwork appears on all three.</p></div>
