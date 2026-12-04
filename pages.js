@@ -96,6 +96,7 @@ export function aboutPage(site) {
 <li><b>Brake in a straight line.</b> The marker boards before big corners count down 150, 100 and 50 metres. Brake before you turn, not during.</li>
 <li><b>Mind the rear.</b> Turn too hard at high speed and the back of the car steps out. Ease off the steering and the gas to catch it.</li>
 <li><b>Surfaces.</b> Kerbs are fine to clip. Grass slows you down, gravel slows you down more, and walls cost a lot of speed.</li>
+<li><b>Track limits.</b> Keep at least one wheel on the track or the kerb. Cut the inside of a corner, or run wide onto paved runoff with all four wheels off, and you get a 1-second penalty (from the 5 December 2026 track on).</li>
 <li><b>Sectors.</b> Each lap is split into three sectors. Purple means your best of the day, green means faster than last time, yellow means slower.</li>
 <li><b>Learn from the fastest.</b> On the leaderboard, tap <b>Watch</b> to see a top lap from behind the car, or <b>Ghost</b> to race against it.</li>
 </ul>

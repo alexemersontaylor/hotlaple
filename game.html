@@ -528,6 +528,9 @@ function main(PLAYKEY, VARIANT, PREVIEW, REPLAY, PAST){
     document.querySelector('#startO .sub').textContent = !window.THREE ? 'The game didn\'t finish loading. Check your connection and reload the page.' : 'HotLaple needs 3D graphics (WebGL), which this browser has turned off. Try the latest Chrome, Safari or Firefox, or turn on "hardware acceleration" in your browser settings.';
     return; } }
 const KEY = PLAYKEY, SEEDKEY = KEY + (VARIANT ? '~' + VARIANT : '');
+/* track limits: from the 2026-12-05 track on, all four wheels past the white line and kerb costs +1s, once per trip off.
+   Only where leaving the track can gain time: cutting the inside of a corner, or running wide onto paved runoff. Running wide onto grass or gravel is its own penalty. */
+const TL = KEY >= '2026-12-05', TL_CAR = 1.0, TL_KERB = 1.3;
 const NUM = (() => { const [y,m,d] = KEY.split('-').map(Number), [Y,M,D] = LAUNCH.split('-').map(Number); return Math.max(1, Math.round((Date.UTC(y,m-1,d) - Date.UTC(Y,M-1,D)) / 864e5) + 1); })();
 const R = rng(hash('gridline' + SEEDKEY));
 const rr = (a,b) => a + R() * (b - a);
@@ -934,7 +937,7 @@ function placeAt(fi, u){
   const i = wi(Math.round(fi)); S.x = PX[i] + NX[i]*u; S.z = PZ[i] + NZ[i]*u; S.h = Math.atan2(TX[i], TZ[i]); S.vx = S.vz = S.w = 0; S.steer = 0;
   S.i = i; S.fi = i; S.u = u; S.y = trackY(i, u); S.os = 0; S.yo = 0; S.spin = 0;
 }
-function resetRace(){ placeAt(GRID_I, GRID_U); Object.assign(S, { t: 0, prog: -10/DS, mark: 1, lapStart: 0, secStart: 0, laps: [], secs: [], curSec: [], wrong: 0, stall: 0, boost: 0, hits: 0, early: false, react: null }); rec = []; stepN = 0; for (let k=0;k<3;k++) $('sec' + k).className = ''; hud(); }
+function resetRace(){ placeAt(GRID_I, GRID_U); Object.assign(S, { t: 0, prog: -10/DS, mark: 1, lapStart: 0, secStart: 0, laps: [], secs: [], curSec: [], wrong: 0, stall: 0, boost: 0, hits: 0, early: false, react: null, offT: 0, offPen: 0, pens: 0 }); rec = []; stepN = 0; for (let k=0;k<3;k++) $('sec' + k).className = ''; hud(); }
 function recover(){ if (S.phase !== 'race') return; const fi = S.fi; placeAt(fi, clamp(S.u, -W + 2, W - 2)); S.t += 3; S.prog += 0; flash('+3.000 back on track', 'slow'); }
 
 /* ================= physics (fixed 120 Hz) ================= */
@@ -1013,6 +1016,11 @@ function step(){
   if (racing){
     while (S.phase === 'race' && S.prog >= S.mark * N / 3) sector();
     const along = S.vx*TX[loc.i] + S.vz*TZ[loc.i]; S.wrong = along < -4 ? S.wrong + DT : 0;
+    if (TL){ const au = Math.abs(loc.u), sd = loc.u > 0 ? 1 : -1, kerb = (sd > 0 ? KP : KN)[loc.i] ? TL_KERB : 0;
+      if (au - TL_CAR > W + kerb){ S.offT += DT;
+        if (!S.offPen && S.offT > .25){ const c = SM[loc.i], inside = Math.abs(c) > 1/300 && Math.sign(c) !== sd, paved = surfAt(loc.i, loc.u) === 4;
+          if (inside || paved){ S.offPen = 1; S.pens++; S.t += 1; flash('+1.000  TRACK LIMITS', 'slow'); say('Track limits! +1s', 1100); buzz([60]); } } }
+      else { S.offT = 0; S.offPen = 0; } }
     stepN++; if (stepN % 4 === 0) rec.push(Math.round(S.x*10)/10, Math.round(S.z*10)/10, Math.round(S.y*10)/10, Math.round(S.h*100)/100);
   }
 }
@@ -1172,6 +1180,7 @@ $('info').textContent = `#${NUM} · ${V.gp}`;
 $('sMap').textContent = '#' + NUM + ' ' + V.gp.replace(' Grand Prix', ' GP');
 $('sInfo').textContent = `${TRK.style.name} · ${(LEN/1000).toFixed(2)}km · ${CORNERS.length} turns`;
 $('sBest').textContent = fmt(BEST.time);
+if (TL){ const h = document.querySelector('#startO .help'); if (h && !h.querySelector('.tl')) h.insertAdjacentHTML('beforeend', ' <b class="tl">Track limits: +1s for cutting corners.</b>'); }
 
 /* ================= global leaderboard (same as Wakeline / Slidecross) ================= */
 const PLAYER = (() => { let id = store.get('gl:player', null); if (!id){ id = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()); store.set('gl:player', id); } return id; })();
