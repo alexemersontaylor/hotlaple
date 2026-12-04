@@ -126,6 +126,7 @@ body.vert #stage{--vw:min(100vw,calc(100vh * 9 / 16));top:0!important;bottom:0;l
 .livery button.on{box-shadow:0 0 0 3px var(--ink)}
 .go{display:block;width:100%;height:56px;border:0;border-radius:16px;background:var(--accent);color:var(--accentInk);font:900 20px Rubik,system-ui,-apple-system,sans-serif;cursor:pointer;box-shadow:0 5px 0 #c79f00}
 .go:active{transform:translateY(3px);box-shadow:0 2px 0 #c79f00}
+.go.disc{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:12px;background:#5865f2;color:#fff;text-decoration:none;box-shadow:0 5px 0 #3b44a8}.go.disc:active{box-shadow:0 2px 0 #3b44a8}.go.disc svg{width:24px;height:24px}
 .go.alt{background:#f0f3f5;color:var(--ink);box-shadow:0 5px 0 #d3dbe0;margin-top:12px}
 .help{font-size:14px;color:#5a6a74;line-height:1.6;margin-bottom:16px}
 @media (pointer:coarse){.help .kb{display:none}}
@@ -262,9 +263,10 @@ body.vert #stage{--vw:min(100vw,calc(100vh * 9 / 16));top:0!important;bottom:0;l
   <button class="go" id="startBtn">Race</button>
   <button class="go alt" id="boardBtn">Today's rankings</button>
   <button class="go alt" id="pastBtn">Past tracks</button>
+  <a class="go disc" href="https://discord.gg/r4Bm84GCK" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.3 4.4A19.6 19.6 0 0 0 15.4 3l-.6 1.3a18 18 0 0 0-5.6 0L8.6 3a19.6 19.6 0 0 0-4.9 1.5C.6 9.1-.3 13.7.1 18.2a19.8 19.8 0 0 0 6 3l1.3-2.1a12.6 12.6 0 0 1-2-1l.5-.4a14 14 0 0 0 12.2 0l.5.4c-.6.4-1.3.7-2 1l1.3 2.1a19.7 19.7 0 0 0 6-3c.5-5.2-.9-9.7-3.6-13.8ZM8.3 15.4c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4Zm7.4 0c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4Z"/></svg>Join the Discord</a>
   <button class="go alt" id="revBtn" style="display:none">Review upcoming tracks</button>
   <button class="go alt" id="rplBtn" style="display:none">Daily replays</button>
-  <p class="foot"><a href="https://hotlaple.fun/about" target="_blank" rel="noopener">How to play</a> · <a href="https://hotlaple.fun/guides" target="_blank" rel="noopener">Guides</a> · <a href="https://hotlaple.fun/results" target="_blank" rel="noopener">Results</a> · <a href="https://hotlaple.fun/sponsor" target="_blank" rel="noopener">Advertise</a> · <a href="https://hotlaple.fun/contact" target="_blank" rel="noopener">Contact</a> · <a href="https://hotlaple.fun/privacy" target="_blank" rel="noopener">Privacy</a></p>
+  <p class="foot"><a href="https://hotlaple.fun/about" target="_blank" rel="noopener">How to play</a> · <a href="https://hotlaple.fun/guides" target="_blank" rel="noopener">Guides</a> · <a href="https://hotlaple.fun/results" target="_blank" rel="noopener">Results</a> · <a href="https://hotlaple.fun/sponsor" target="_blank" rel="noopener">Advertise</a> · <a href="https://discord.gg/r4Bm84GCK" target="_blank" rel="noopener">Discord</a> · <a href="https://hotlaple.fun/contact" target="_blank" rel="noopener">Contact</a> · <a href="https://hotlaple.fun/privacy" target="_blank" rel="noopener">Privacy</a></p>
 </div></div>
 
 <div class="overlay rank" id="revO"><div class="card wide">

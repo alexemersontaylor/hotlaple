@@ -3,14 +3,15 @@
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-const NAV = [['/', 'Play'], ['/about', 'How to play'], ['/guides', 'Guides'], ['/results', 'Leaderboard'], ['/contact', 'Contact']];
+export const DISCORD = 'https://discord.gg/r4Bm84GCK';
+const NAV = [['/', 'Play'], ['/about', 'How to play'], ['/guides', 'Guides'], ['/results', 'Leaderboard'], ['/contact', 'Contact'], [DISCORD, 'Discord']];
 // ads: only pages that are mostly the site's own written content load Google's ad code (AdSense: no ads on screens without publisher content).
 // Every page keeps the verification tag, which shows no ads.
 function shell(title, desc, body, site, path, ads = false) {
   const head = site.adsenseClient
     ? `<meta name="google-adsense-account" content="${esc(site.adsenseClient)}">` + (ads ? `\n<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${esc(site.adsenseClient)}" crossorigin="anonymous"></script>` : '')
     : '';
-  const nav = NAV.map(([h, t]) => `<a href="${h}"${h !== '/' && path.startsWith(h) ? ' aria-current="page"' : ''}>${t}</a>`).join('');
+  const nav = NAV.map(([h, t]) => `<a href="${h}"${h.startsWith('http') ? ' target="_blank" rel="noopener"' : ''}${h !== '/' && path.startsWith(h) ? ' aria-current="page"' : ''}>${t}</a>`).join('');
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -64,7 +65,7 @@ kbd{font:700 13px Rubik,system-ui,sans-serif;background:#e6ebef;border-radius:6p
 <main>
 ${body}
 </main>
-<footer><a href="/">Play</a><a href="/about">How to play</a><a href="/guides">Guides</a><a href="/results">Results</a><a href="/contact">Contact</a><a href="/sponsor">Advertise</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a> © ${new Date().getUTCFullYear()} HotLaple</footer>
+<footer><a href="/">Play</a><a href="/about">How to play</a><a href="/guides">Guides</a><a href="/results">Results</a><a href="/contact">Contact</a><a href="/sponsor">Advertise</a><a href="${DISCORD}" target="_blank" rel="noopener">Discord</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a> © ${new Date().getUTCFullYear()} HotLaple</footer>
 </body>
 </html>`;
 }
@@ -102,7 +103,7 @@ export function aboutPage(site) {
 <p>Want to go deeper? Read the <a href="/guides">racing guides</a>, or look back at <a href="/results">past results</a>.</p>
 
 <h2>Who makes it</h2>
-<p>HotLaple is an independent game. Questions, bug reports or ideas: ${contactLine(site)}.</p>
+<p>HotLaple is an independent game. Questions, bug reports or ideas: ${contactLine(site)}, or come say hi in the <a href="${DISCORD}" target="_blank" rel="noopener">HotLaple Discord</a>.</p>
 `, site, '/about', true);
 }
 
@@ -370,6 +371,7 @@ export function contactPage(site) {
 <h1>Contact</h1>
 <p class="lede">HotLaple is made by an independent developer, and every message gets read.</p>
 <p>Email: ${site.contact ? `<a href="mailto:${esc(site.contact)}">${esc(site.contact)}</a>` : 'coming soon'}</p>
+<p>Discord: <a href="${DISCORD}" target="_blank" rel="noopener">join the HotLaple server</a> to chat with other drivers, share lap times and report bugs.</p>
 <h2>Good things to include</h2>
 <ul>
 <li><b>Bug reports:</b> what you were doing, the device and browser, and the date of the track.</li>
@@ -423,6 +425,7 @@ export function sponsorPage(site, st, prices) {
 <li>Family-friendly brands only: no gambling, alcohol, vaping or adult content.</li>
 </ul>
 <p><a class="play" href="${esc(mail)}">Get in touch</a></p>
+<p class="small">HotLaple also has a growing player community on <a href="${DISCORD}" target="_blank" rel="noopener">Discord</a>.</p>
 <style>.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0 6px}.stats div{background:#f0f3f5;border-radius:14px;padding:14px 10px;text-align:center}.stats b{display:block;font-size:26px}.stats span{font-size:13px;color:#5a6670}
 .small{font-size:13px;color:#5a6670}.spot{margin:18px 0}.spot img{width:100%;height:auto;border-radius:14px;display:block;margin-bottom:8px}.spot h3{margin:6px 0 4px}
 @media (max-width:560px){.stats{grid-template-columns:1fr}}</style>
