@@ -17,9 +17,17 @@ function rng(seed){ let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; l
 const clean = (s, n) => String(s || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n);
 
 export class Lobby {
-  constructor(state, env){ this.state = state; this.env = env; this.open = new Map(); }   // track key -> { id, made, n }
+  constructor(state, env){ this.state = state; this.env = env; this.open = new Map(); this.seen = new Map(); }   // open: track key -> { id, made, n }; seen: player id -> last heartbeat
   async fetch(req){
-    const url = new URL(req.url), track = clean(url.searchParams.get('track'), 40);
+    const url = new URL(req.url);
+    // who's online: every open game sends a heartbeat; anyone heard from in the last 70 seconds counts
+    if (url.pathname === '/mp/online'){
+      const now = Date.now(), id = clean(url.searchParams.get('pid'), 40);
+      if (id) this.seen.set(id, now);
+      let n = 0; for (const [k, t] of this.seen){ if (now - t > 70000) this.seen.delete(k); else n++; }
+      return new Response(JSON.stringify({ n }), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'access-control-allow-origin': '*' } });
+    }
+    const track = clean(url.searchParams.get('track'), 40);
     if (!/^\d{4}-\d{2}-\d{2}(~\d+)?$/.test(track)) return new Response('bad track', { status: 400 });
     const now = Date.now(); let r = this.open.get(track);
     // join the room that's filling for this track, unless it's full or about to lock
