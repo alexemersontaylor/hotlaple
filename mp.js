@@ -71,6 +71,10 @@ export class Room {
       p.prog = +m.p[4] || p.prog;
       this.all({ t: 's', k: p.slot, p: m.p.map(v => Math.round(+v * 100) / 100) }, p); return;
     }
+    // a player whose tab went to the background can't drive the bots: hand them to someone who's still playing
+    if (m.t === 'away' || m.t === 'back'){ p.away = m.t === 'away';
+      if (p.away && p.slot === this.hostSlot && this.phase !== 'wait'){ const next = this.live().find(x => !x.away); if (next){ this.hostSlot = next.slot; this.all({ t: 'host', k: next.slot }); } }
+      return; }
     // the bots, from the host only: pass them on, and keep how far each has got for the results
     if (m.t === 'b' && this.phase === 'race' && p.slot === this.hostSlot && Array.isArray(m.a)){
       for (const a of m.a) if (Array.isArray(a)) this.botProg[a[0]] = +a[5] || 0;
@@ -93,7 +97,7 @@ export class Room {
     if (this.phase === 'wait') this.players = this.players.filter(x => x !== p);
     this.all({ t: this.phase === 'wait' ? 'lobby' : 'left', now: Date.now(), k: p.slot, n: this.live().length, names: this.live().map(x => x.name), lockAt: this.lockAt });
     // the host left: the next player still here runs the bots from now on
-    if (this.phase !== 'wait' && p.slot === this.hostSlot){ const next = this.live()[0]; if (next){ this.hostSlot = next.slot; this.all({ t: 'host', k: next.slot }); } }
+    if (this.phase !== 'wait' && p.slot === this.hostSlot){ const next = this.live().find(x => !x.away) || this.live()[0]; if (next){ this.hostSlot = next.slot; this.all({ t: 'host', k: next.slot }); } }
     if (this.phase === 'race') this.maybeEnd();
   }
 
