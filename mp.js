@@ -1,12 +1,13 @@
-/* HotLaple multiplayer: 6-car, 4-lap races on today's track.
+/* HotLaple multiplayer: 6-car, one-lap races on today's track.
    Lobby (one Durable Object) groups players who join within a few seconds of each other into a Room.
    Room (one Durable Object per race) runs the countdown, fills empty grid slots with bots, relays every
-   car's position to the others, and decides the finishing order. Cars don't collide: it's about pace. */
+   car's position to the others, and decides the finishing order. One player's device (the host) drives the bots
+   and sends them to everyone; if the host leaves, the next player takes over. */
 
-const CARS = 6, LAPS = 4;
+const CARS = 6, LAPS = 1;
 const FILL_MS = 12000;      // how long a room waits for more people after the first one joins
 const LOCK_LEAD = 6500;     // the grid is locked this long before the lights go out (time for the lights to come on)
-const AFTER_FIRST = 45000;  // after the first human finishes, everyone else has this long before the results are final
+const AFTER_FIRST = 30000;  // after the first human finishes, everyone else has this long before the results are final
 const MAX_RACE = 8 * 60000; // a room never lives longer than this once the lights are out
 
 const BOT_NAMES = ['Kerb Kev', 'Apex Annie', 'Slipstream Sam', 'Late Brake Lou', 'Pit Lane Pete', 'Gravel Gary', 'Tyre Tina', 'Chicane Charlie',
@@ -36,7 +37,7 @@ export class Room {
     this.state = state; this.env = env;
     this.players = [];        // { ws, id, name, liv, slot, fin, left, last }
     this.phase = 'wait'; this.made = 0; this.lockAt = 0; this.goAt = 0; this.track = ''; this.roster = null;
-    this.botTimes = null; this.results = null; this.timers = [];
+    this.botTimes = {}; this.botProg = {}; this.hostSlot = -1; this.results = null; this.timers = [];
   }
   send(p, m){ try { p.ws.send(typeof m === 'string' ? m : JSON.stringify(m)); } catch(e){} }
   all(m, except){ const s = JSON.stringify(m); for (const p of this.players) if (!p.left && p !== except) this.send(p, s); }
@@ -70,9 +71,14 @@ export class Room {
       p.prog = +m.p[4] || p.prog;
       this.all({ t: 's', k: p.slot, p: m.p.map(v => Math.round(+v * 100) / 100) }, p); return;
     }
-    if (m.t === 'bots' && !this.botTimes && this.roster && m.times && typeof m.times === 'object'){   // every client works the bots out the same way; the first answer is used
-      this.botTimes = {}; for (const r of this.roster) if (r.bot){ const v = +m.times[r.slot]; if (v > 20 && v < 2000) this.botTimes[r.slot] = v; }
-      this.maybeEnd(); return;
+    // the bots, from the host only: pass them on, and keep how far each has got for the results
+    if (m.t === 'b' && this.phase === 'race' && p.slot === this.hostSlot && Array.isArray(m.a)){
+      for (const a of m.a) if (Array.isArray(a)) this.botProg[a[0]] = +a[5] || 0;
+      this.all({ t: 'b', rt: +m.rt || 0, a: m.a.slice(0, CARS) }, p); return;
+    }
+    if (m.t === 'botfin' && this.phase === 'race' && p.slot === this.hostSlot){
+      const r = this.roster && this.roster[m.k], v = +m.time; if (r && r.bot && this.botTimes[m.k] == null && v > 10 && v < 2000) this.botTimes[m.k] = Math.round(v * 1000) / 1000;
+      return;
     }
     if (m.t === 'fin' && this.phase === 'race' && p.fin == null){
       const v = +m.time; if (!(v > 20 && v < 2000)) return;
@@ -86,6 +92,8 @@ export class Room {
     if (p.left) return; p.left = true;
     if (this.phase === 'wait') this.players = this.players.filter(x => x !== p);
     this.all({ t: this.phase === 'wait' ? 'lobby' : 'left', now: Date.now(), k: p.slot, n: this.live().length, names: this.live().map(x => x.name), lockAt: this.lockAt });
+    // the host left: the next player still here runs the bots from now on
+    if (this.phase !== 'wait' && p.slot === this.hostSlot){ const next = this.live()[0]; if (next){ this.hostSlot = next.slot; this.all({ t: 'host', k: next.slot }); } }
     if (this.phase === 'race') this.maybeEnd();
   }
 
@@ -95,7 +103,7 @@ export class Room {
     try {
       if (this.env.DB){
         const rows = (await this.env.DB.prepare('SELECT time FROM runs WHERE game = ?1 AND day = ?2 AND time > 20 ORDER BY time').bind('gridline', this.track).all()).results || [];
-        if (rows.length >= 20){ const at = q => rows[Math.min(rows.length - 1, Math.floor(q * rows.length))].time; for (const q of [.05, .15, .3, .5, .7, .85].slice(0, n)) out.push(at(q)); }
+        if (rows.length >= 20){ const at = q => rows[Math.min(rows.length - 1, Math.floor(q * rows.length))].time; for (const q of [.3, .45, .6, .72, .85, .92].slice(0, n)) out.push(at(q)); }
       }
     } catch(e){}
     return out;   // empty: the game falls back to pace set from the track length
@@ -113,8 +121,8 @@ export class Room {
     // grid order is shuffled: nobody gets pole just for joining first
     for (let i = cars.length - 1; i > 0; i--){ const j = Math.floor(R() * (i + 1)); [cars[i], cars[j]] = [cars[j], cars[i]]; }
     this.roster = cars.map((c, slot) => { if (c.p) c.p.slot = slot; return { slot, name: c.name, liv: c.liv, bot: c.bot, target: c.target, skill: c.skill, id: c.p ? c.p.id : null }; });
-    this.goAt = Date.now() + LOCK_LEAD;
-    for (const p of humans) this.send(p, { t: 'start', now: Date.now(), goAt: this.goAt, seed, you: p.slot, laps: LAPS, track: this.track, roster: this.roster });
+    this.goAt = Date.now() + LOCK_LEAD; this.hostSlot = humans[0].slot;   // the first to join drives the bots
+    for (const p of humans) this.send(p, { t: 'start', now: Date.now(), goAt: this.goAt, seed, you: p.slot, host: this.hostSlot, laps: LAPS, track: this.track, roster: this.roster });
     this.later(LOCK_LEAD, () => { this.phase = 'race'; });
     this.later(LOCK_LEAD + MAX_RACE, () => this.end());
   }
@@ -123,13 +131,13 @@ export class Room {
     if (this.phase !== 'race' || !this.roster) return;
     const live = this.live();
     if (!live.length){ this.end(); return; }
-    if (live.every(p => p.fin != null) && this.botTimes) this.end();
+    if (live.every(p => p.fin != null)) this.end();
   }
 
   end(){
     if (this.phase === 'done' || !this.roster) return; this.phase = 'done';
     const rows = this.roster.map(r => {
-      if (r.bot) return { slot: r.slot, name: r.name, bot: true, time: this.botTimes ? this.botTimes[r.slot] ?? null : null, prog: 0 };
+      if (r.bot) return { slot: r.slot, name: r.name, bot: true, time: this.botTimes[r.slot] ?? null, prog: this.botProg[r.slot] ?? -1e9 };
       const p = this.players.find(x => x.slot === r.slot);
       return { slot: r.slot, name: r.name, bot: false, time: p ? p.fin : null, left: !p || p.left, prog: p ? p.prog : -1e9 };
     });

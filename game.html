@@ -274,7 +274,7 @@ body.vert #stage{--vw:min(100vw,calc(100vh * 9 / 16));top:0!important;bottom:0;l
   <p class="rotate">📱 Turn your phone sideways for the best view.</p>
   <p class="help"><span class="kb"><kbd>W</kbd> gas · <kbd>S</kbd> brake · <kbd>A</kbd><kbd>D</kbd> steer · </span>Go on green, not before.</p>
   <button class="go" id="startBtn">Race</button>
-  <button class="go mp" id="mpBtn" onclick="location.href=location.pathname+'?mp'">Multiplayer <small>6 cars · 4 laps</small></button>
+  <button class="go mp" id="mpBtn" onclick="location.href=location.pathname+'?mp'">Multiplayer <small>6 cars · bumping allowed</small></button>
   <button class="go alt" id="soloBtn" style="display:none" onclick="location.href=location.pathname">Solo time trial</button>
   <button class="go alt" id="boardBtn">Today's rankings</button>
   <button class="go alt" id="pastBtn">Past tracks</button>
@@ -353,7 +353,7 @@ body.vert #stage{--vw:min(100vw,calc(100vh * 9 / 16));top:0!important;bottom:0;l
 {
 /* ================= settings ================= */
 const LAUNCH = '2026-11-26', ZONE = 'America/Chicago';
-let LAPS = 1;   // multiplayer races are 4 laps
+const LAPS = 1;
 const MPMODE = new URLSearchParams(location.search).has('mp');
 // Leaderboard server for your own site (see server/worker.js). Blank = Claude preview store or local-only.
 const API_URL = '', GAME = 'gridline';
@@ -552,7 +552,7 @@ const dayLabel = k => new Date(k + 'T12:00:00Z').toLocaleDateString('en-US', { w
 })();
 
 function main(PLAYKEY, VARIANT, PREVIEW, REPLAY, PAST, MPON){
-const MP = MPON ? {} : null; if (MP) LAPS = 4;
+const MP = MPON ? {} : null;
 // no 3D graphics on this device (WebGL switched off): say so plainly instead of a blank screen
 { let gl = false; try { const c = document.createElement('canvas'); gl = !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl'))); } catch(e){}
   if (!gl || !window.THREE){ const b = $('startBtn'); b.disabled = true; b.textContent = !window.THREE ? 'Couldn\'t load the game' : '3D graphics are off';
@@ -1810,76 +1810,142 @@ function drawLines(speed, dt){
   lctx.stroke();
 }
 
-/* ================= multiplayer: 6 cars, 4 laps, live; bots fill the empty grid slots =================
+/* ================= multiplayer: 6 cars, 1 lap, live; bots fill the empty grid slots =================
    The server (a Cloudflare Durable Object per race) groups players, locks the grid, says when the lights go out,
-   relays every car's position ~10 times a second, and decides the finishing order. Cars don't collide.
-   Bots are worked out the same way on every player's device from the race seed, so everyone sees the same bots. */
+   relays every car's position ~12 times a second, and decides the finishing order.
+   Cars are solid: touching another car bumps both. Each player's device handles its own car's bumps.
+   The bots are driven by one player's device (the "host") and sent to everyone else, so everyone sees the same bots;
+   if the host leaves, the next player takes over from where the bots were. */
 if (MP){
   const sock = () => (API_URL || location.origin).replace(/^http/, 'ws') + '/mp/ws';
   const mpRand = rng;   // same seeded generator as the tracks
   const GRID_ROW = 12, GRID_COL = 6, GRID_FRONT = 10;
   const slotDist = s => GRID_FRONT + Math.floor(s / 2) * GRID_ROW + (s % 2) * GRID_COL;   // metres behind the line
   const slotU = s => s % 2 ? -GRID_U : GRID_U;
+  const CAR_R = 1.05, CAR_OFF = 1.45;   // each car is two circles, front and back
 
-  // ---------- bots: a racing line, a speed limit at every point from the same grip model as the player's car, then lap times from that
+  // ---------- bots: a racing line, and a speed for every metre of it from the same grip model as the player's car
   const LINE = (() => {
     const box = (src, w) => { const o = new Float32Array(N); let s = 0; for (let k=-w;k<=w;k++) s += src[wi(k)]; for (let i=0;i<N;i++){ o[i] = s / (2*w+1); s += src[wi(i+w+1)] - src[wi(i-w)]; } return o; };
     const k1 = box(SM, Math.round(30/DS)), ul = new Float32Array(N), kap = new Float32Array(N);
-    for (let i=0;i<N;i++) ul[i] = -clamp(k1[i] * 70, -1, 1) * (W - 1.7);   // toward the inside of each corner
-    const u = box(box(ul, Math.round(14/DS)), Math.round(14/DS));
-    // how tight the line itself is: a little less than the centre line, because it cuts across the corner
+    for (let i=0;i<N;i++) ul[i] = -clamp(k1[i] * 70, -1, 1) * (W - 1.9);   // toward the inside of each corner
+    const u = box(box(ul, Math.round(16/DS)), Math.round(16/DS));
     const k2 = box(SM, Math.round(12/DS)); for (let i=0;i<N;i++) kap[i] = Math.abs(k2[i]) * .82;
     return { u, kap };
   })();
   const accelAt = v => Math.min(15 * (1 - Math.pow(clamp(v / VMAX, 0, 1), 2.2)) + .5, 11.5 + (v > 30 ? 99 : 0)) - (.6 + v * .006) * .3;
   const vCorner = (kap, s) => kap < 1e-5 ? VMAX : Math.min(VMAX, (.32*s + Math.sqrt(.1024*s*s + 56*s*kap)) / (2*kap));
-  // time to cover the path [k0 .. k0+len) in track indices, from a standstill, with skill s; returns cumulative times
-  function botRun(s, startIdx, len, slow){
+  // the speed a bot aims for at each point of its path (braking for what's ahead), and the time it would take with nobody in the way
+  function botPlan(s, startIdx, len, slow){
     const lim = new Float32Array(len + 1), v = new Float32Array(len + 1), T = new Float64Array(len + 1);
     for (let k=0;k<=len;k++){ const i = wi(startIdx + k); lim[k] = vCorner(LINE.kap[i], s) * (slow ? slow(k) : 1); }
     for (let k=len-1;k>=0;k--){ const b = (14 + .15 * lim[k+1]) * Math.min(1.05, .78 + .22 * s); lim[k] = Math.min(lim[k], Math.sqrt(lim[k+1]*lim[k+1] + 2 * b * DS)); }
-    v[0] = 0; T[0] = 0;
-    for (let k=1;k<=len;k++){ const a = accelAt(v[k-1]) * Math.min(1, .86 + .14 * s); v[k] = Math.min(lim[k], Math.sqrt(v[k-1]*v[k-1] + 2 * a * DS)); T[k] = T[k-1] + 2 * DS / Math.max(.8, v[k-1] + v[k]); }
-    return { T, v };
+    v[0] = 0; T[0] = 0; const ka = Math.min(1, .86 + .14 * s);
+    for (let k=1;k<=len;k++){ v[k] = Math.min(lim[k], Math.sqrt(v[k-1]*v[k-1] + 2 * accelAt(v[k-1]) * ka * DS)); T[k] = T[k-1] + 2 * DS / Math.max(.8, v[k-1] + v[k]); }
+    return { lim, T, ka };
   }
   // the board's laps are from the normal grid spot (10 m back) to the line: find the skill that drives that lap in the target time
   function skillFor(target){
-    const g = Math.round(GRID_FRONT / DS); let lo = .25, hi = 3;
-    for (let it=0; it<26; it++){ const m = (lo + hi) / 2, t = botRun(m, GRID_I, N + g).T[N + g] + .25; if (t > target) lo = m; else hi = m; }
+    const g = Math.round(GRID_FRONT / DS); let lo = .2, hi = 3;
+    for (let it=0; it<26; it++){ const m = (lo + hi) / 2, t = botPlan(m, GRID_I, N + g).T[N + g] + .3; if (t > target) lo = m; else hi = m; }
     return (lo + hi) / 2;
   }
   function makeBot(r, seed){
     const R = mpRand(hash('bot' + seed + ':' + r.slot));
-    const fallback = LEN / [56, 53.5, 51, 49, 47, 45][r.skill % 6];
-    const s = skillFor(r.target || fallback), d = Math.round(slotDist(r.slot) / DS), start = wi(-d), len = LAPS * N + d;
-    // a mistake or two: on some laps one corner is taken a bit slower
-    const slips = []; for (let lap=0; lap<LAPS; lap++) if (R() < .55){ const c = CORNERS[Math.floor(R() * CORNERS.length)]; if (c) slips.push({ at: lap * N + d + c.i, f: .86 + R() * .08 }); }
+    const fallback = LEN / [50, 48, 46.5, 45, 43.5, 42][r.skill % 6];
+    const s = skillFor((r.target || fallback) * 1.015), d = Math.round(slotDist(r.slot) / DS), start = wi(-d), len = LAPS * N + d + N;   // an extra lap to cool down on
+    const slips = []; if (R() < .6){ const c = CORNERS[Math.floor(R() * CORNERS.length)]; if (c) slips.push({ at: d + c.i, f: .86 + R() * .08 }); }
     const slow = k => { let f = 1; for (const sl of slips){ const dd = k - sl.at; if (dd > -40/DS && dd < 50/DS) f = Math.min(f, sl.f); } return f; };
-    const run = botRun(s, start, len, slow), react = .18 + R() * .22, lane = (R() - .5) * 1.8;
-    return { s, start, d, len, T: run.T, v: run.v, react, lane, total: run.T[len] + react };
+    const plan = botPlan(s, start, len, slow);
+    return { s, start, d, len, lim: plan.lim, ka: plan.ka, react: .2 + R() * .25, lane: (R() - .5) * 1.4,
+             k: 0, u: slotU(r.slot), v: 0, vu: 0, hd: 0, avoid: 0, avoidT: 0, fin: null };
   }
-  // where a bot is at race time t (seconds after the lights went out)
-  function botAt(b, t, slot){
-    let k;
-    if (t <= b.react) k = 0;
-    else if (t - b.react >= b.T[b.len]) k = b.len + (b.v[b.len] * 3 * (1 - Math.exp(-(t - b.react - b.T[b.len]) / 3))) / DS;
-    else { const tt = t - b.react; let lo = 0, hi = b.len; while (hi - lo > 1){ const m = (lo + hi) >> 1; if (b.T[m] < tt) lo = m; else hi = m; } k = lo + (tt - b.T[lo]) / Math.max(1e-6, b.T[hi] - b.T[lo]); }
-    const pos = (kk) => { const fi = b.start + kk, i0 = Math.floor(fi), a = fi - i0, i = wi(i0), j = wi(i0 + 1);
-      const blend = sstep(0, 140 / DS, kk), u = slotU(slot) * (1 - blend) + (lerpArr(LINE.u, wi(fi)) + b.lane) * blend;
-      const nx = NX[i] + (NX[j] - NX[i]) * a, nz = NZ[i] + (NZ[j] - NZ[i]) * a;
-      return [PX[i] + (PX[j] - PX[i]) * a + nx * u, PZ[i] + (PZ[j] - PZ[i]) * a + nz * u, wi(fi), u]; };
-    const p = pos(k), q = pos(k + 2), sp = k >= b.len ? b.v[b.len] * Math.exp(-(t - b.react - b.T[b.len]) / 3) : b.v[Math.min(b.len, Math.floor(k))] || 0;
-    return { x: p[0], z: p[1], y: groundY(p[2], p[3], p[0], p[1]), h: Math.atan2(q[0] - p[0], q[1] - p[1]), prog: k - b.d, sp };
+  const bLimit = (b, k) => { const i = Math.min(b.len - 1, Math.max(0, Math.floor(k))); const a = k - i; return b.lim[i] + (b.lim[Math.min(b.len, i + 1)] - b.lim[i]) * a; };
+  // a bot's place in the world from its distance along its path and its sideways offset
+  function botPose(b){
+    const fi = b.start + b.k, i0 = Math.floor(fi), a = fi - i0, i = wi(i0), j = wi(i0 + 1);
+    const nx = NX[i] + (NX[j] - NX[i]) * a, nz = NZ[i] + (NZ[j] - NZ[i]) * a, tx = TX[i] + (TX[j] - TX[i]) * a, tz = TZ[i] + (TZ[j] - TZ[i]) * a;
+    const x = PX[i] + (PX[j] - PX[i]) * a + nx * b.u, z = PZ[i] + (PZ[j] - PZ[i]) * a + nz * b.u;
+    const h = Math.atan2(tx, tz) - Math.atan2(b.vu, Math.max(4, b.v)) + b.hd;   // pointing along the track, turned a little when moving sideways
+    return { x, z, y: groundY(wi(fi), b.u, x, z), h, sp: b.v, prog: b.k - b.d, tx, tz, nx, nz };
+  }
+  const setPose = (c) => { const p = botPose(c.b); Object.assign(c, { px: p.x, pz: p.z, py: p.y, ph: p.h, sp: p.sp, tx: p.tx, tz: p.tz, nx: p.nx, nz: p.nz }); c.prog = p.prog; };
+  const lineU = (b, slot) => { const blend = sstep(0, 140 / DS, b.k); return slotU(slot) * (1 - blend) + (lerpArr(LINE.u, wi(b.start + b.k)) + b.lane) * blend; };
+  // one fixed step for one bot: follow the line at the planned speed, go round slower cars ahead, keep off the walls
+  function botStep(c, rt, others){
+    const b = c.b; if (rt < b.react) return;
+    const fi = wi(b.start + b.k), done = b.fin != null;
+    let vt = done ? Math.min(bLimit(b, b.k), 32) : bLimit(b, b.k);
+    // traffic: the nearest car ahead in roughly the same lane
+    let ahead = null, best = 16;
+    for (const o of others){ if (o === c || o.px == null) continue;
+      const dx = o.px - c.px, dz = o.pz - c.pz, along = dx * c.tx + dz * c.tz, side = dx * c.nx + dz * c.nz;
+      if (along > 1 && along < best && Math.abs(side) < 2.6){ best = along; ahead = { along, side, sp: o.sp || 0 }; } }
+    const edge = W - 1.6;
+    if (ahead && b.v > ahead.sp + .5){
+      if (b.avoidT <= 0){ const oU = b.u + ahead.side, left = oU + edge, right = edge - oU;   // room either side of the car ahead
+        b.avoid = (right >= left ? 1 : -1) * 2.9; b.avoidT = 1.6; b.avoidU = oU; }
+      if (best < 7) vt = Math.min(vt, ahead.sp + (best - 3.5) * .6);   // too close to get round: ease off
+    }
+    b.avoidT -= DT;
+    const want = clamp(!done && b.avoidT > 0 ? b.avoidU + b.avoid : lineU(b, c.slot), -edge, edge);
+    if (b.v < vt) b.v = Math.min(vt, b.v + accelAt(b.v) * b.ka * DT); else b.v = Math.max(vt, b.v - (14 + .15 * b.v) * DT);
+    b.v = Math.max(0, b.v);
+    b.vu += ((want - b.u) * 3.2 - b.vu * 2.6) * DT; b.vu = clamp(b.vu, -7, 7);
+    b.u += b.vu * DT;
+    const wall = W + runAt(fi, b.u) - 1.1; if (Math.abs(b.u) > wall){ b.u = Math.sign(b.u) * wall; b.vu = 0; b.v *= 1 - .4 * DT; }
+    b.hd *= 1 - 2.5 * DT;
+    b.k += b.v * DT / DS; if (b.k > b.len - 2) b.k = b.len - 2;
+  }
+
+  // ---------- bumping: two circles per car, equal weight, a little bounce
+  function circles(x, z, h){ const sx = Math.sin(h) * CAR_OFF, sz = Math.cos(h) * CAR_OFF; return [[x + sx, z + sz], [x - sx, z - sz]]; }
+  function contact(ax, az, ah, bx, bz, bh){
+    let best = null; const A2 = circles(ax, az, ah), B2 = circles(bx, bz, bh);
+    for (const p of A2) for (const q of B2){ const dx = p[0] - q[0], dz = p[1] - q[1], d = Math.hypot(dx, dz); if (d < 2 * CAR_R && (!best || d < best.d)) best = { d, nx: d > 1e-4 ? dx / d : 1, nz: d > 1e-4 ? dz / d : 0 }; }
+    return best;   // the normal points from b to a
+  }
+  let lastBump = -9;
+  // my own car against everyone else, every physics step
+  function bumpMe(){
+    if (S.phase !== 'race' && S.phase !== 'done') return;
+    for (const c of M.cars){
+      if (!c || c.me || c.left || c.px == null) continue;
+      const k = contact(S.x, S.z, S.h, c.px, c.pz, c.ph); if (!k) continue;
+      const pen = 2 * CAR_R - k.d; S.x += k.nx * pen * .6; S.z += k.nz * pen * .6;
+      const ovx = Math.sin(c.ph) * (c.sp || 0), ovz = Math.cos(c.ph) * (c.sp || 0);
+      const vn = (S.vx - ovx) * k.nx + (S.vz - ovz) * k.nz;
+      if (vn < 0){ const j = -(1 + .35) * vn * .5; S.vx += k.nx * j; S.vz += k.nz * j;
+        const side = Math.sin(S.h) * k.nz - Math.cos(S.h) * k.nx; S.w += clamp(side * j * .06, -.8, .8);   // a knock on the side turns you a little
+        if (j > 1.5 && simT - lastBump > .5){ lastBump = simT; sfx('thud', Math.min(.7, j / 14)); buzz([25]); S.shake = Math.max(S.shake, .2 + Math.min(.6, j / 20)); if (j > 5) say('Contact!', 700); } }
+    }
+  }
+  // the host moves the bots, and bumps them against everyone
+  function bumpBots(){
+    const list = M.cars.filter(c => c && !c.left && c.px != null);
+    for (const c of M.cars){ if (!c || !c.bot) continue; const b = c.b;
+      for (const o of list){ if (o === c) continue;
+        const k = contact(c.px, c.pz, c.ph, o.px, o.pz, o.ph); if (!k) continue;
+        const pen = 2 * CAR_R - k.d, share = o.bot ? .5 : .7;   // bots give way a bit more to people
+        const du = (k.nx * c.nx + k.nz * c.nz) * pen * share, dk = (k.nx * c.tx + k.nz * c.tz) * pen * share;
+        b.u += du; b.k = Math.max(0, b.k + dk / DS);
+        const bvx = c.tx * b.v + c.nx * b.vu, bvz = c.tz * b.v + c.nz * b.vu, ovx = Math.sin(o.ph) * (o.sp || 0), ovz = Math.cos(o.ph) * (o.sp || 0);
+        const vn = (bvx - ovx) * k.nx + (bvz - ovz) * k.nz;
+        if (vn < 0){ const j = -(1 + .35) * vn * share; const nvx = bvx + k.nx * j, nvz = bvz + k.nz * j;
+          b.v = Math.max(0, nvx * c.tx + nvz * c.tz); b.vu = clamp(nvx * c.nx + nvz * c.nz, -8, 8); b.hd = clamp(b.hd + (Math.random() - .5) * j * .03, -.35, .35); }
+        setPose(c); }
+    }
   }
 
   // ---------- network
-  const M = MP; Object.assign(M, { ws: null, state: 'idle', off: 0, rtt: 1e9, cars: [], me: -1, goLocal: 0, lockLocal: 0, seed: 0, hold: 1, results: null, fins: {}, sendT: 0, pingT: 0 });
+  const M = MP; Object.assign(M, { ws: null, state: 'idle', off: 0, rtt: 1e9, cars: [], me: -1, host: -1, goLocal: 0, lockLocal: 0, seed: 0, hold: 1, results: null, fins: {}, sendT: 0, botSendT: 0, pingT: 0, simRt: 0 });
   // server time to this device's clock: from the ping exchange once there is one, else from the message's own timestamp
   const toLocal = (sms, snow) => M.rtt < 1e9 ? sms - M.off : performance.now() + (sms - (snow || sms));
   const raceClock = () => (performance.now() - M.goLocal) / 1000;
+  const isHost = () => M.host === M.me;
   function mpSend(m){ if (M.ws && M.ws.readyState === 1) M.ws.send(JSON.stringify(m)); }
   function ping(){ mpSend({ t: 'ping', c: performance.now() }); }
-  function clearCars(){ for (const c of M.cars){ if (c.car) scene.remove(c.car); if (c.tag) scene.remove(c.tag); } M.cars = []; }
+  function clearCars(){ for (const c of M.cars){ if (c && c.car) scene.remove(c.car); if (c && c.tag) scene.remove(c.tag); } M.cars = []; }
   function mpLeave(){ if (M.ws){ try { M.ws.onclose = null; M.ws.close(); } catch(e){} } M.ws = null; M.state = 'idle'; clearCars(); $('mpO').classList.remove('on'); $('mpStand').classList.remove('on'); }
 
   function mpJoin(){
@@ -1896,12 +1962,17 @@ if (MP){
       if (M.state === 'lobby'){ $('mpSub').textContent = 'Lost the connection. Tap to try again.'; }
       else if (M.state === 'race' && S.phase === 'race') toast('Lost the connection to the race'); };
   }
+  function pushBuf(c, s){ c.buf.push(s); if (c.buf.length > 40) c.buf.splice(0, c.buf.length - 40); c.prog = s.prog; }
   function onMsg(m){
     if (m.t === 'pong'){ const now = performance.now(), rtt = now - m.c; if (rtt < M.rtt){ M.rtt = rtt; M.off = m.s - (m.c + rtt / 2); } return; }
     if (m.t === 'hello' || m.t === 'lobby'){ if (m.lockAt) M.lockLocal = toLocal(m.lockAt, m.now); if (m.names) lobbyPaint(m.names); return; }
     if (m.t === 'start') return onStart(m);
-    if (m.t === 's'){ const c = M.cars[m.k]; if (!c || c.bot) return; const p = m.p; c.buf.push({ rt: p[5], x: p[0], z: p[1], y: p[2], h: p[3], prog: p[4], sp: p[6] }); if (c.buf.length > 40) c.buf.splice(0, c.buf.length - 40); c.prog = p[4]; return; }
-    if (m.t === 'fin'){ M.fins[m.k] = m.time; const c = M.cars[m.k]; if (c && m.k !== M.me) toast(`${c.name} finished · ${fmt(m.time)}`); return; }
+    if (m.t === 's'){ const c = M.cars[m.k]; if (!c || c.bot) return; const p = m.p; pushBuf(c, { rt: p[5], x: p[0], z: p[1], y: p[2], h: p[3], prog: p[4], sp: p[6] }); return; }
+    if (m.t === 'b'){ if (isHost()) return; for (const a of m.a){ const c = M.cars[a[0]]; if (!c || !c.bot) continue;
+        pushBuf(c, { rt: m.rt, x: a[1], z: a[2], y: a[3], h: a[4], prog: a[5], sp: a[6] }); Object.assign(c.b, { k: a[7], u: a[8], v: a[9], vu: a[10], fin: a[11] ?? null }); } return; }
+    if (m.t === 'host'){ const was = isHost(); M.host = m.k;
+      if (!was && isHost()){ M.simRt = Math.max(0, raceClock() - .15); for (const c of M.cars) if (c && c.bot) setPose(c); toast('You\'re now running the bots'); } return; }
+    if (m.t === 'fin'){ M.fins[m.k] = m.time; const c = M.cars[m.k]; if (c && m.k !== M.me && !c.bot) toast(`${c.name} finished · ${fmt(m.time)}`); return; }
     if (m.t === 'left'){ const c = M.cars[m.k]; if (c && !c.bot){ c.left = true; if (c.car) c.car.visible = false; if (c.tag) c.tag.visible = false; toast(`${c.name} left the race`); } return; }
     if (m.t === 'results'){ M.results = m.rows; M.state = 'done'; resultsPaint(); return; }
   }
@@ -1917,71 +1988,86 @@ if (MP){
   }
 
   function onStart(m){
-    M.state = 'race'; M.seed = m.seed; M.me = m.you; M.goLocal = toLocal(m.goAt, m.now); M.hold = .4 + mpRand(m.seed)() * 1.2;
+    M.state = 'race'; M.seed = m.seed; M.me = m.you; M.host = m.host; M.simRt = 0; M.goLocal = toLocal(m.goAt, m.now); M.hold = .4 + mpRand(m.seed)() * 1.2;
     $('mpO').classList.remove('on'); clearCars();
     for (const r of m.roster){
       const c = { slot: r.slot, name: r.name, bot: r.bot, liv: r.liv, buf: [], prog: -slotDist(r.slot) / DS, left: false, li: undefined, me: r.slot === m.you };
       if (!c.me){ const L2 = LIVERIES[r.liv] || LIVERIES[0]; c.car = makeF1(L2[0], L2[1], false); scene.add(c.car);
         const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64; c.tagC = cv; c.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false, transparent: true })); c.tag.renderOrder = 5; scene.add(c.tag); c.tagTxt = ''; drawTag(c, r.bot ? r.name + ' · bot' : r.name); }
-      if (r.bot) c.b = makeBot(r, m.seed);
+      if (r.bot){ c.b = makeBot(r, m.seed); setPose(c); c.sp = 0; }
       M.cars[r.slot] = c;
     }
-    // every device works the bots out the same way; the server keeps the first answer for the results
-    const times = {}; for (const c of M.cars) if (c.bot) times[c.slot] = Math.round(c.b.total * 1000) / 1000; mpSend({ t: 'bots', times });
-    // onto the grid
     audioInit(); releaseAll(); for (const o of document.querySelectorAll('.overlay')) o.classList.remove('on');
     resetRace(); const d = slotDist(M.me); placeAt(wi(-Math.round(d / DS)), slotU(M.me)); S.prog = -d / DS;
     S.phase = 'count'; countT = 0; holdT = M.hold; $('lights').classList.add('on'); lightsUpdate.last = 0;
-    $('mpStand').classList.add('on'); say(`Grid slot P${M.me + 1} · ${m.roster.filter(r => !r.bot).length} human${m.roster.filter(r => !r.bot).length === 1 ? '' : 's'}`, 1800);
+    const humans = m.roster.filter(r => !r.bot).length;
+    $('mpStand').classList.add('on'); say(`Grid slot P${M.me + 1} · ${humans} human${humans === 1 ? '' : 's'}`, 1800);
   }
 
-  // ---------- each frame: lights on the shared clock, send my car, move everyone else, the standings
+  // ---------- standings
   const standRows = [];
   function standings(){
     const rows = M.cars.map(c => {
       if (c.me) return { c, fin: S.phase === 'done' ? S.t : null, prog: S.prog };
-      if (c.bot){ const rt = raceClock(); const fin = rt >= c.b.total ? c.b.total : null; return { c, fin, prog: c.prog }; }
+      if (c.bot) return { c, fin: c.b.fin, prog: c.prog };
       return { c, fin: M.fins[c.slot] ?? null, prog: c.left ? -1e9 : c.prog };
     });
     rows.sort((a, b) => (a.fin == null) - (b.fin == null) || (a.fin != null ? a.fin - b.fin : b.prog - a.prog));
     return rows;
   }
+  // ---------- each physics step: my bumps; each frame: lights on the shared clock, send my car (and the bots, if I'm the host), move everyone else
+  M.step = () => { if (M.state === 'race' || M.state === 'done') bumpMe(); };
   M.frame = (dt, now) => {
     lobbyTick();
     if (M.state !== 'race' && M.state !== 'done') return;
     const rt = raceClock();
+    const meC = M.cars[M.me]; if (meC){ meC.px = S.x; meC.pz = S.z; meC.ph = S.h; meC.sp = Math.hypot(S.vx, S.vz); }
     if (S.phase === 'race' || S.phase === 'done'){
-      if (now - M.sendT > 95 && S.phase === 'race'){ M.sendT = now; mpSend({ t: 's', p: [S.x, S.z, S.y, S.h, S.prog, rt, Math.hypot(S.vx, S.vz)] }); }
+      if (now - M.sendT > 80 && S.phase === 'race'){ M.sendT = now; mpSend({ t: 's', p: [S.x, S.z, S.y, S.h, S.prog, rt, Math.hypot(S.vx, S.vz)] }); }
       if (now - M.pingT > 4000){ M.pingT = now; ping(); }
     }
-    const show = rt - .15;   // other humans are drawn a little in the past so there's always data either side
+    // the host runs the bots on the shared race clock
+    if (isHost() && rt > 0){
+      const others = M.cars.filter(c => c && !c.left && c.px != null);
+      let n = 0; while (M.simRt < rt && n++ < 120){ M.simRt += DT;
+        for (const c of M.cars){ if (!c || !c.bot) continue; botStep(c, M.simRt, others); setPose(c);
+          if (c.b.fin == null && c.prog >= LAPS * N){ c.b.fin = Math.round(M.simRt * 1000) / 1000; mpSend({ t: 'botfin', k: c.slot, time: c.b.fin }); } }
+        bumpBots(); }
+      if (n >= 120) M.simRt = rt;   // fell far behind (tab was hidden): jump to now
+      if (now - M.botSendT > 66){ M.botSendT = now;
+        mpSend({ t: 'b', rt: M.simRt, a: M.cars.filter(c => c && c.bot).map(c => [c.slot, +c.px.toFixed(2), +c.pz.toFixed(2), +c.py.toFixed(2), +c.ph.toFixed(3), +c.prog.toFixed(1), +c.sp.toFixed(1), +c.b.k.toFixed(2), +c.b.u.toFixed(2), +c.b.v.toFixed(2), +c.b.vu.toFixed(2), c.b.fin]) }); }
+    }
+    const show = rt - .15;   // cars from the network are drawn a little in the past so there's always data either side
     for (const c of M.cars){
       if (!c || c.me || c.left) continue;
       let p = null;
-      if (c.bot){ p = botAt(c.b, Math.max(0, rt), c.slot); c.prog = p.prog; }
+      if (c.bot && isHost()) p = { x: c.px, z: c.pz, y: c.py, h: c.ph, sp: c.sp };
       else if (c.buf.length){ const B = c.buf; let j = B.length - 1; while (j > 0 && B[j - 1].rt > show) j--;
-        const a = B[Math.max(0, j - 1)], b = B[j], f = b.rt > a.rt ? clamp((show - a.rt) / (b.rt - a.rt), 0, 1.3) : 1;
+        const a = B[Math.max(0, j - 1)], b = B[j], f = b.rt > a.rt ? clamp((show - a.rt) / (b.rt - a.rt), 0, 1.25) : 1;
         p = { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, y: a.y + (b.y - a.y) * f, h: a.h + wrapA(b.h - a.h) * f, sp: b.sp }; }
-      else if (S.phase === 'count' || rt < 1){ const d = slotDist(c.slot), i = wi(-Math.round(d / DS)), u = slotU(c.slot); p = { x: PX[i] + NX[i] * u, z: PZ[i] + NZ[i] * u, y: trackY(i, u), h: Math.atan2(TX[i], TZ[i]), sp: 0 }; }
+      else if (S.phase === 'count' || rt < 1.5){ const d = slotDist(c.slot), i = wi(-Math.round(d / DS)), u = slotU(c.slot); p = { x: PX[i] + NX[i] * u, z: PZ[i] + NZ[i] * u, y: trackY(i, u), h: Math.atan2(TX[i], TZ[i]), sp: 0 }; }
       if (!p){ c.car.visible = c.tag.visible = false; continue; }
-      c.car.visible = true; c.li = poseOnRoad(c.car, p.x, p.y, p.z, p.h, c.li); c.car.userData.wheels.forEach(w => w.rotation.x += (p.sp || 0) * dt / .35);
-      c.px = p.x; c.pz = p.z;
-      c.tag.position.set(p.x, p.y + 2.3, p.z); const cd = camera.position.distanceTo(c.car.position); c.tag.visible = cd > 7; const sc = clamp(cd * .06, 2, 4.4); c.tag.scale.set(sc, sc / 4, 1);
+      if (!(c.bot && isHost())){ c.px = p.x; c.pz = p.z; c.py = p.y; c.ph = p.h; c.sp = p.sp; }
+      // ease the drawn car toward where it is, so small network jumps don't show
+      const g = c.gx == null ? 1 : Math.min(1, dt * 16);
+      c.gx = c.gx == null ? p.x : c.gx + (p.x - c.gx) * g; c.gz = c.gz == null ? p.z : c.gz + (p.z - c.gz) * g; c.gy = c.gy == null ? p.y : c.gy + (p.y - c.gy) * g; c.gh = c.gh == null ? p.h : c.gh + wrapA(p.h - c.gh) * g;
+      c.car.visible = true; c.li = poseOnRoad(c.car, c.gx, c.gy, c.gz, c.gh, c.li); c.car.userData.wheels.forEach(w => w.rotation.x += (p.sp || 0) * dt / .35);
+      c.tag.position.set(c.gx, c.gy + 2.3, c.gz); const cd = camera.position.distanceTo(c.car.position); c.tag.visible = cd > 7; const sc = clamp(cd * .06, 2, 4.4); c.tag.scale.set(sc, sc / 4, 1);
     }
     // standings panel
     const rows = standings(), lead = rows[0];
     const el = $('mpStand'); if (!standRows.length){ for (let k=0;k<6;k++){ const r = document.createElement('div'); r.innerHTML = '<b></b><span></span><i></i>'; el.append(r); standRows.push(r); } }
     const mi = rows.findIndex(r => r.c.me);
-    rows.forEach((r, k) => { const row = standRows[k]; if (!row) return; row.className = r.c.me ? 'me' : Math.abs(k - mi) === 1 ? 'near' : '';
+    rows.forEach((r, k) => { const row = standRows[k]; if (!row) return; row.className = r.c.me ? 'me' : Math.abs(k - mi) === 1 ? 'near' : ''; row.style.display = '';
       row.children[0].textContent = k + 1; row.children[1].textContent = (r.c.me ? 'You' : r.c.name) + (r.c.bot ? ' 🤖' : '');
-      let g = ''; if (r.fin != null) g = k === 0 ? fmt(r.fin) : '+' + (r.fin - lead.fin).toFixed(2); else if (k > 0 && lead){ const dp = (lead.fin != null ? LAPS * N : lead.prog) - r.prog; g = dp > N ? '+' + Math.floor(dp / N) + ' lap' + (dp >= 2 * N ? 's' : '') : '+' + Math.max(0, dp * DS / 60).toFixed(1); }
+      let g = ''; if (r.fin != null) g = k === 0 ? fmt(r.fin) : '+' + (r.fin - lead.fin).toFixed(2); else if (k > 0 && lead){ const dp = (lead.fin != null ? LAPS * N : lead.prog) - r.prog; g = '+' + Math.max(0, dp * DS / 60).toFixed(1); }
       row.children[2].textContent = g; });
     for (let k=rows.length;k<6;k++) if (standRows[k]) standRows[k].style.display = 'none';
-    const myPos = rows.findIndex(r => r.c.me) + 1; $('mpPos').textContent = `P${myPos}`; M.myPos = myPos;
+    const myPos = mi + 1; $('mpPos').textContent = `P${myPos}`; M.myPos = myPos;
   };
   M.mini = (ctx, mapPtF) => {
     if (M.state !== 'race' && M.state !== 'done') return;
-    for (const c of M.cars){ if (!c || c.me || c.left || c.px == null) continue; const [x, y] = mapPtF(c.px, c.pz); ctx.fillStyle = '#' + ((LIVERIES[c.liv] || LIVERIES[0])[0]).toString(16).padStart(6, '0'); ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.fill(); ctx.stroke(); }
+    for (const c of M.cars){ if (!c || c.me || c.left || c.gx == null) continue; const [x, y] = mapPtF(c.gx, c.gz); ctx.fillStyle = '#' + ((LIVERIES[c.liv] || LIVERIES[0])[0]).toString(16).padStart(6, '0'); ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.fill(); ctx.stroke(); }
   };
   M.countT = now => 4.5 + M.hold - (M.goLocal - now) / 1000;
   M.finish = () => {
@@ -1997,7 +2083,7 @@ if (MP){
     const lead = rows.find(r => r.time != null);
     const mine = rows.find(r => r.me);
     $('mpRTitle').textContent = mine ? (mine.pos === 1 ? 'You won!' : `You finished P${mine.pos}`) : 'Race over';
-    $('mpRSub').textContent = fin ? `${V.gp} · ${LAPS} laps · final result` : 'Waiting for the others to finish…';
+    $('mpRSub').textContent = fin ? `${V.gp} · final result` : 'Waiting for the others to finish…';
     const ol = $('mpRList'); ol.innerHTML = '';
     for (const r of rows){ const li = document.createElement('li'); if (r.me) li.className = 'me';
       const t = r.time == null ? (fin ? 'DNF' : 'racing…') : r === lead ? fmt(r.time) : '+' + (r.time - lead.time).toFixed(3);
@@ -2009,7 +2095,7 @@ if (MP){
   $('mpCancel').onclick = () => { mpLeave(); goHome(); };
   M.join = mpJoin; M.leave = mpLeave;
   // the start card says what this mode is
-  $('startO').querySelector('.sub').textContent = 'Race 5 others live. 4 laps. Bots fill any empty spots.';
+  $('startO').querySelector('.sub').textContent = 'Race 5 others live. One lap. Bots fill any empty spots. Bumping allowed.';
   $('startBtn').textContent = 'Find a race';
   for (const id of ['boardBtn', 'pastBtn']) $(id).style.display = 'none';
   $('soloBtn').style.display = ''; $('mpBtn').style.display = 'none';
@@ -2030,7 +2116,7 @@ function frame(now){
   if (prT > 2){ const avg = prT / prN, floor = MOBILE ? .75 : 1; if (avg > 1/40 && PR > floor){ PR = Math.max(floor, PR - .25); renderer.setPixelRatio(PR); renderer.setSize(stageW(), stageH()); } prT = 0; prN = 0; }
   if (MP && S.phase === 'count') countT = MP.countT(now) - dt;
   if (S.phase === 'count'){ countT += dt; lightsUpdate(); if (countT >= 4.5 + holdT) lightsOut(); }
-  acc += dt; while (acc >= DT){ step(); acc -= DT; }
+  acc += dt; while (acc >= DT){ step(); if (MP) MP.step(); acc -= DT; }
   if (MP) MP.frame(dt, now);
   const speed = Math.hypot(S.vx, S.vz), fx = Math.sin(S.h), fz = Math.cos(S.h);
   // pose from the ground under each axle
