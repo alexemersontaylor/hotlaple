@@ -1998,12 +1998,12 @@ if (MP){
     c.lastArr = now;
     if (c.play == null) c.play = s.rt - .15;
   }
-  // each car has its own playback clock. It stays far enough behind that car's updates to ride out its usual gaps
-  // (about a tenth of a second on good connections, more on patchy phone data), and runs at 85-115% speed to get there,
-  // so late, bunched-up or missing updates never make a car jump, and nobody's clock has to agree with anybody else's.
+  // each car has its own playback clock, aimed at where that car is right now: its newest update, moved on by how long
+  // updates take to get here (about our own ping). Between and after updates the car carries on along the curve it was
+  // driving, and the clock only ever speeds up or slows down a little, so the car never jumps.
   function clockTick(c, dt){
     if (c.play == null || !c.buf.length) return;
-    const want = clamp(.06 + 1.3 * (c.gap ?? .05), .1, .45);
+    const want = -clamp((M.rtt < 1e9 ? M.rtt : 90) / 1000 * .9, .02, .25);
     const last = c.buf[c.buf.length - 1], now = performance.now() / 1000;
     const lead = last.rt + Math.min(.5, now - c.lastArr) - c.play;
     c.lead = c.lead == null ? lead : c.lead + (lead - c.lead) * Math.min(1, dt * 3);
@@ -2015,8 +2015,11 @@ if (MP){
     let j = B.length - 1; while (j > 0 && B[j - 1].rt > at) j--;
     const a = B[Math.max(0, j - 1)], b = B[j];
     const va = [a.vx ?? Math.sin(a.h) * a.sp, a.vz ?? Math.cos(a.h) * a.sp], vb = [b.vx ?? Math.sin(b.h) * b.sp, b.vz ?? Math.cos(b.h) * b.sp];
-    if (at >= b.rt || a === b){   // ran past the newest sample: keep going the way it was going, for a moment
-      const e = clamp(at - b.rt, 0, .35); return { x: b.x + vb[0] * e, z: b.z + vb[1] * e, y: b.y, h: b.h, sp: b.sp };
+    if (at >= b.rt || a === b){   // ahead of the newest update: carry on along the curve it was turning on
+      const e = clamp(at - b.rt, 0, .6), dir0 = Math.atan2(vb[0], vb[1]), sp = Math.hypot(vb[0], vb[1]);
+      const w = a !== b ? clamp(wrapA(dir0 - Math.atan2(va[0], va[1])) / Math.max(.02, b.rt - a.rt), -1.5, 1.5) : 0;
+      let x = b.x, z = b.z; for (let k = 0; k < 6; k++){ const d = dir0 + w * e * (k + .5) / 6; x += Math.sin(d) * sp * e / 6; z += Math.cos(d) * sp * e / 6; }
+      return { x, z, y: b.y, h: b.h + w * e, sp: b.sp };
     }
     const T = b.rt - a.rt, u = clamp((at - a.rt) / T, 0, 1), u2 = u * u, u3 = u2 * u;
     const h00 = 2*u3 - 3*u2 + 1, h10 = u3 - 2*u2 + u, h01 = -2*u3 + 3*u2, h11 = u3 - u2;
@@ -2115,7 +2118,7 @@ if (MP){
       if (!(c.bot && isHost())){ c.px = p.x; c.pz = p.z; c.py = p.y; c.ph = p.h; c.sp = p.sp; }
       // drawn position follows the played-back one closely; any small correction is spread over a few frames instead of a jump,
       // and a big one (someone pressing reset) is a clean cut
-      const far = c.gx == null || Math.hypot(p.x - c.gx, p.z - c.gz) > 10, g = far || (c.bot && isHost()) ? 1 : 1 - Math.exp(-dt * 14);
+      const far = c.gx == null || Math.hypot(p.x - c.gx, p.z - c.gz) > 12, g = far || (c.bot && isHost()) ? 1 : 1 - Math.exp(-dt * 9);
       // move with the car first (so smoothing never drags it behind), then ease out whatever error is left
       if (c.gx != null && !far){ c.gx += Math.sin(p.h) * (p.sp || 0) * dt; c.gz += Math.cos(p.h) * (p.sp || 0) * dt; }
       c.gx = c.gx == null ? p.x : c.gx + (p.x - c.gx) * g; c.gz = c.gz == null ? p.z : c.gz + (p.z - c.gz) * g; c.gy = c.gy == null ? p.y : c.gy + (p.y - c.gy) * g; c.gh = c.gh == null ? p.h : c.gh + wrapA(p.h - c.gh) * g;
@@ -2162,6 +2165,13 @@ if (MP){
   $('mpSolo').onclick = () => { mpLeave(); location.href = location.pathname; };
   $('mpCancel').onclick = () => { mpLeave(); goHome(); };
   M.join = mpJoin; M.leave = mpLeave;
+  // press N in a race for a network readout (ping, and for each other car: updates/s and the longest gap)
+  const netEl = document.createElement('div'); netEl.style.cssText = 'position:absolute;right:14px;bottom:90px;z-index:30;font:600 12px ui-monospace,monospace;color:#fff;background:rgba(0,0,0,.6);padding:6px 8px;border-radius:8px;white-space:pre;display:none;pointer-events:none';
+  document.body.append(netEl);
+  addEventListener('keydown', e => { if (e.code === 'KeyN' && M.state !== 'idle') netEl.style.display = netEl.style.display === 'none' ? '' : 'none'; });
+  setInterval(() => { if (netEl.style.display === 'none') return;
+    netEl.textContent = `ping ${M.rtt < 1e9 ? Math.round(M.rtt) : '?'} ms` + (isHost() ? ' · running bots' : '') + '\n' +
+      M.cars.filter(c => c && !c.me && !c.bot).map(c => { const n = c.buf.filter(s => s.rt > (c.buf.length ? c.buf[c.buf.length - 1].rt - 1 : 0)).length; return `${c.name.slice(0, 12).padEnd(12)} ${n}/s  gap ${Math.round((c.gap || 0) * 1000)}ms  ${c.left ? 'left' : ''}`; }).join('\n'); }, 500);
   // if this tab goes to the background the game stops; let someone else drive the bots meanwhile
   document.addEventListener('visibilitychange', () => { if (M.state === 'race') mpSend({ t: document.hidden ? 'away' : 'back' }); });
   // the start card says what this mode is
