@@ -1990,22 +1990,25 @@ if (MP){
       if (M.state === 'lobby'){ $('mpSub').textContent = 'Lost the connection. Tap to try again.'; }
       else if (M.state === 'race' && S.phase === 'race') toast('Lost the connection to the race'); };
   }
-  const LEAD = .12;   // other cars are drawn this far behind the newest position we've received
   function pushBuf(c, s){
     if (c.buf.length && s.rt <= c.buf[c.buf.length - 1].rt) return;   // late or repeated: drop it
-    c.buf.push(s); if (c.buf.length > 60) c.buf.splice(0, c.buf.length - 60); c.prog = s.prog;
-    c.lastArr = performance.now() / 1000;
-    if (c.play == null) c.play = s.rt - LEAD;
+    c.buf.push(s); if (c.buf.length > 80) c.buf.splice(0, c.buf.length - 80); c.prog = s.prog;
+    const now = performance.now() / 1000;
+    if (c.lastArr != null){ const gap = now - c.lastArr; c.gap = Math.max(gap, (c.gap ?? .05) * .985); }   // the longest recent wait between updates, slowly forgotten
+    c.lastArr = now;
+    if (c.play == null) c.play = s.rt - .15;
   }
-  // each car has its own playback clock: it runs at 85-115% speed to stay about LEAD behind that car's stream,
-  // so late or bunched-up packets never make the car jump, and nobody's clock has to agree with anybody else's
+  // each car has its own playback clock. It stays far enough behind that car's updates to ride out its usual gaps
+  // (about a tenth of a second on good connections, more on patchy phone data), and runs at 85-115% speed to get there,
+  // so late, bunched-up or missing updates never make a car jump, and nobody's clock has to agree with anybody else's.
   function clockTick(c, dt){
     if (c.play == null || !c.buf.length) return;
+    const want = clamp(.06 + 1.3 * (c.gap ?? .05), .1, .45);
     const last = c.buf[c.buf.length - 1], now = performance.now() / 1000;
-    const lead = last.rt + Math.min(.25, now - c.lastArr) - c.play;
+    const lead = last.rt + Math.min(.5, now - c.lastArr) - c.play;
     c.lead = c.lead == null ? lead : c.lead + (lead - c.lead) * Math.min(1, dt * 3);
-    if (c.lead > 1 || c.lead < -1){ c.play = last.rt - LEAD; c.lead = LEAD; return; }   // way off (tab was hidden): start again
-    c.play += dt * clamp(1 + (c.lead - LEAD) * 1.2, .85, 1.15);
+    if (c.lead > 1.5 || c.lead < -1){ c.play = last.rt - want; c.lead = want; return; }   // way off (tab was hidden): start again
+    c.play += dt * clamp(1 + (c.lead - want) * 1.2, .85, 1.15);
   }
   // where a car from the network is at a moment of its own race clock: a smooth curve through the samples using each one's velocity
   function sampleAt(B, at){
@@ -2110,8 +2113,11 @@ if (MP){
       else if (S.phase === 'count' || rt < 1.5){ const d = slotDist(c.slot), i = wi(-Math.round(d / DS)), u = slotU(c.slot); p = { x: PX[i] + NX[i] * u, z: PZ[i] + NZ[i] * u, y: trackY(i, u), h: Math.atan2(TX[i], TZ[i]), sp: 0 }; }
       if (!p){ c.car.visible = c.tag.visible = false; continue; }
       if (!(c.bot && isHost())){ c.px = p.x; c.pz = p.z; c.py = p.y; c.ph = p.h; c.sp = p.sp; }
-      // drawn exactly; only a sudden jump (someone pressing reset, a new host taking over) is eased over a few frames
-      const g = c.gx == null || Math.hypot(p.x - c.gx, p.z - c.gz) < 4 ? 1 : Math.min(1, dt * 12);
+      // drawn position follows the played-back one closely; any small correction is spread over a few frames instead of a jump,
+      // and a big one (someone pressing reset) is a clean cut
+      const far = c.gx == null || Math.hypot(p.x - c.gx, p.z - c.gz) > 10, g = far || (c.bot && isHost()) ? 1 : 1 - Math.exp(-dt * 14);
+      // move with the car first (so smoothing never drags it behind), then ease out whatever error is left
+      if (c.gx != null && !far){ c.gx += Math.sin(p.h) * (p.sp || 0) * dt; c.gz += Math.cos(p.h) * (p.sp || 0) * dt; }
       c.gx = c.gx == null ? p.x : c.gx + (p.x - c.gx) * g; c.gz = c.gz == null ? p.z : c.gz + (p.z - c.gz) * g; c.gy = c.gy == null ? p.y : c.gy + (p.y - c.gy) * g; c.gh = c.gh == null ? p.h : c.gh + wrapA(p.h - c.gh) * g;
       c.car.visible = true; c.li = poseOnRoad(c.car, c.gx, c.gy, c.gz, c.gh, c.li); c.car.userData.wheels.forEach(w => w.rotation.x += (p.sp || 0) * dt / .35);
       c.tag.position.set(c.gx, c.gy + 2.3, c.gz); const cd = camera.position.distanceTo(c.car.position); c.tag.visible = cd > 7; const sc = clamp(cd * .06, 2, 4.4); c.tag.scale.set(sc, sc / 4, 1);

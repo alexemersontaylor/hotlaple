@@ -14,6 +14,10 @@ const BOT_NAMES = ['Kerb Kev', 'Apex Annie', 'Slipstream Sam', 'Late Brake Lou',
   'Hairpin Hank', 'Draft Dana', 'Sector Sue', 'Pole Paulo', 'Flat-Out Flo', 'Diffuser Del', 'Lockup Larry', 'Rev Ronnie', 'Grid Greta', 'Turbo Tomas'];
 
 function rng(seed){ let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function regionFor(cont, lon){
+  if (cont === 'NA') return lon < -100 ? 'wnam' : 'enam';
+  return { SA: 'sam', EU: 'weur', AS: 'apac', OC: 'oc', AF: 'afr' }[cont] || null;
+}
 const clean = (s, n) => String(s || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n);
 
 export class Lobby {
@@ -31,10 +35,11 @@ export class Lobby {
     if (!/^\d{4}-\d{2}-\d{2}(~\d+)?$/.test(track)) return new Response('bad track', { status: 400 });
     const now = Date.now(); let r = this.open.get(track);
     // join the room that's filling for this track, unless it's full or about to lock
-    if (!r || r.n >= CARS || now - r.made > FILL_MS - 2500){ r = { id: crypto.randomUUID(), made: now, n: 0 }; this.open.set(track, r); }
+    if (!r || r.n >= CARS || now - r.made > FILL_MS - 2500){ r = { id: crypto.randomUUID(), made: now, n: 0, hint: regionFor(url.searchParams.get('cont'), +url.searchParams.get('lon')) }; this.open.set(track, r); }
     r.n++;
     for (const [k, v] of this.open) if (now - v.made > 60000) this.open.delete(k);
-    const stub = this.env.ROOM.get(this.env.ROOM.idFromName(r.id));
+    // the room runs in the data-centre region of whoever started it, so the round trip for players is short
+    const stub = r.hint ? this.env.ROOM.get(this.env.ROOM.idFromName(r.id), { locationHint: r.hint }) : this.env.ROOM.get(this.env.ROOM.idFromName(r.id));
     url.searchParams.set('room', r.id);
     return stub.fetch(new Request(url.toString(), req));
   }
