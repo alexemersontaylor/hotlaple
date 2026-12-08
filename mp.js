@@ -75,9 +75,9 @@ export class Room {
     let m; try { m = JSON.parse(raw); } catch(e){ return; }
     p.last = Date.now();
     if (m.t === 'ping'){ this.send(p, { t: 'pong', c: m.c, s: Date.now() }); return; }
-    if (m.t === 's' && this.phase === 'race' && Array.isArray(m.p) && m.p.length === 7){   // position: x, z, y, heading, progress, race time, speed
+    if (m.t === 's' && (this.phase === 'race' || this.phase === 'done') && Array.isArray(m.p) && m.p.length >= 7 && m.p.length <= 9){   // position: x, z, y, heading, progress, race time, speed, velocity x, velocity z
       p.prog = +m.p[4] || p.prog;
-      this.all({ t: 's', k: p.slot, p: m.p.map(v => Math.round(+v * 100) / 100) }, p); return;
+      this.all({ t: 's', k: p.slot, p: m.p.map((v, i) => i === 5 ? Math.round(+v * 1000) / 1000 : Math.round(+v * 100) / 100) }, p); return;
     }
     // a player whose tab went to the background can't drive the bots: hand them to someone who's still playing
     if (m.t === 'away' || m.t === 'back'){ p.away = m.t === 'away';

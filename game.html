@@ -1990,12 +1990,41 @@ if (MP){
       if (M.state === 'lobby'){ $('mpSub').textContent = 'Lost the connection. Tap to try again.'; }
       else if (M.state === 'race' && S.phase === 'race') toast('Lost the connection to the race'); };
   }
-  function pushBuf(c, s){ c.buf.push(s); if (c.buf.length > 40) c.buf.splice(0, c.buf.length - 40); c.prog = s.prog; }
+  const LEAD = .12;   // other cars are drawn this far behind the newest position we've received
+  function pushBuf(c, s){
+    if (c.buf.length && s.rt <= c.buf[c.buf.length - 1].rt) return;   // late or repeated: drop it
+    c.buf.push(s); if (c.buf.length > 60) c.buf.splice(0, c.buf.length - 60); c.prog = s.prog;
+    c.lastArr = performance.now() / 1000;
+    if (c.play == null) c.play = s.rt - LEAD;
+  }
+  // each car has its own playback clock: it runs at 85-115% speed to stay about LEAD behind that car's stream,
+  // so late or bunched-up packets never make the car jump, and nobody's clock has to agree with anybody else's
+  function clockTick(c, dt){
+    if (c.play == null || !c.buf.length) return;
+    const last = c.buf[c.buf.length - 1], now = performance.now() / 1000;
+    const lead = last.rt + Math.min(.25, now - c.lastArr) - c.play;
+    c.lead = c.lead == null ? lead : c.lead + (lead - c.lead) * Math.min(1, dt * 3);
+    if (c.lead > 1 || c.lead < -1){ c.play = last.rt - LEAD; c.lead = LEAD; return; }   // way off (tab was hidden): start again
+    c.play += dt * clamp(1 + (c.lead - LEAD) * 1.2, .85, 1.15);
+  }
+  // where a car from the network is at a moment of its own race clock: a smooth curve through the samples using each one's velocity
+  function sampleAt(B, at){
+    let j = B.length - 1; while (j > 0 && B[j - 1].rt > at) j--;
+    const a = B[Math.max(0, j - 1)], b = B[j];
+    const va = [a.vx ?? Math.sin(a.h) * a.sp, a.vz ?? Math.cos(a.h) * a.sp], vb = [b.vx ?? Math.sin(b.h) * b.sp, b.vz ?? Math.cos(b.h) * b.sp];
+    if (at >= b.rt || a === b){   // ran past the newest sample: keep going the way it was going, for a moment
+      const e = clamp(at - b.rt, 0, .35); return { x: b.x + vb[0] * e, z: b.z + vb[1] * e, y: b.y, h: b.h, sp: b.sp };
+    }
+    const T = b.rt - a.rt, u = clamp((at - a.rt) / T, 0, 1), u2 = u * u, u3 = u2 * u;
+    const h00 = 2*u3 - 3*u2 + 1, h10 = u3 - 2*u2 + u, h01 = -2*u3 + 3*u2, h11 = u3 - u2;
+    return { x: h00 * a.x + h10 * T * va[0] + h01 * b.x + h11 * T * vb[0], z: h00 * a.z + h10 * T * va[1] + h01 * b.z + h11 * T * vb[1],
+             y: a.y + (b.y - a.y) * u, h: a.h + wrapA(b.h - a.h) * u, sp: a.sp + (b.sp - a.sp) * u };
+  }
   function onMsg(m){
     if (m.t === 'pong'){ const now = performance.now(), rtt = now - m.c; if (rtt < M.rtt){ M.rtt = rtt; M.off = m.s - (m.c + rtt / 2); } return; }
     if (m.t === 'hello' || m.t === 'lobby'){ if (m.lockAt) M.lockLocal = toLocal(m.lockAt, m.now); if (m.names) lobbyPaint(m.names); return; }
     if (m.t === 'start') return onStart(m);
-    if (m.t === 's'){ const c = M.cars[m.k]; if (!c || c.bot) return; const p = m.p; pushBuf(c, { rt: p[5], x: p[0], z: p[1], y: p[2], h: p[3], prog: p[4], sp: p[6] }); return; }
+    if (m.t === 's'){ const c = M.cars[m.k]; if (!c || c.bot) return; const p = m.p; pushBuf(c, { rt: p[5], x: p[0], z: p[1], y: p[2], h: p[3], prog: p[4], sp: p[6], vx: p[7], vz: p[8] }); return; }
     if (m.t === 'b'){ if (isHost()) return;
       // follow the host's bot clock: jump if far off, otherwise nudge gently so playback stays smooth
       if (M.botClk == null || Math.abs(M.botClk - m.rt) > .6) M.botClk = m.rt; else M.botClk += (m.rt - M.botClk) * .08;
@@ -2019,7 +2048,7 @@ if (MP){
   }
 
   function onStart(m){
-    M.state = 'race'; M.seed = m.seed; M.me = m.you; M.host = m.host; M.simRt = 0; M.botClk = null; M.goLocal = toLocal(m.goAt, m.now); M.hold = .4 + mpRand(m.seed)() * 1.2;
+    M.state = 'race'; M.seed = m.seed; M.me = m.you; M.host = m.host; M.simRt = 0; M.botClk = null; M.doneRt = null; M.goLocal = toLocal(m.goAt, m.now); M.hold = .4 + mpRand(m.seed)() * 1.2;
     $('mpO').classList.remove('on'); clearCars();
     for (const r of m.roster){
       const c = { slot: r.slot, name: r.name, bot: r.bot, liv: r.liv, buf: [], prog: -slotDist(r.slot) / DS, left: false, li: undefined, me: r.slot === m.you };
@@ -2064,7 +2093,7 @@ if (MP){
     const rt = raceClock();
     const meC = M.cars[M.me]; if (meC){ meC.px = S.x; meC.pz = S.z; meC.ph = S.h; meC.sp = Math.hypot(S.vx, S.vz); }
     if (S.phase === 'race' || S.phase === 'done'){
-      if (now - M.sendT > 80 && S.phase === 'race'){ M.sendT = now; mpSend({ t: 's', p: [S.x, S.z, S.y, S.h, S.prog, rt, Math.hypot(S.vx, S.vz)] }); }
+      if (now - M.sendT > 50 && (S.phase === 'race' || (S.phase === 'done' && rt - (M.doneRt ?? rt) < 6))){ M.sendT = now; if (S.phase === 'done' && M.doneRt == null) M.doneRt = rt; mpSend({ t: 's', p: [+S.x.toFixed(2), +S.z.toFixed(2), +S.y.toFixed(2), +S.h.toFixed(3), +S.prog.toFixed(1), +rt.toFixed(3), +Math.hypot(S.vx, S.vz).toFixed(2), +S.vx.toFixed(2), +S.vz.toFixed(2)] }); }
       if (now - M.pingT > 4000){ M.pingT = now; ping(); }
     }
     // the host sends the bots ~20 times a second
@@ -2072,19 +2101,17 @@ if (MP){
       mpSend({ t: 'b', rt: M.simRt, a: M.cars.filter(c => c && c.bot).map(c => [c.slot, +c.px.toFixed(2), +c.pz.toFixed(2), +c.py.toFixed(2), +c.ph.toFixed(3), +c.prog.toFixed(1), +c.sp.toFixed(1), +c.b.k.toFixed(2), +c.b.u.toFixed(2), +c.b.v.toFixed(2), +c.b.vu.toFixed(2), c.b.fin]) }); }
     const show = rt - .15;   // cars from the network are drawn a little in the past so there's always data either side
     if (M.botClk != null) M.botClk += dt;
-    const showBot = M.botClk != null ? M.botClk - .12 : show;
     for (const c of M.cars){
       if (!c || c.me || c.left) continue;
       let p = null;
       if (c.bot && isHost()) p = { x: c.px, z: c.pz, y: c.py, h: c.ph, sp: c.sp };
-      else if (c.buf.length){ const B = c.buf, at = c.bot ? showBot : show; let j = B.length - 1; while (j > 0 && B[j - 1].rt > at) j--;
-        const a = B[Math.max(0, j - 1)], b = B[j], f = b.rt > a.rt ? clamp((at - a.rt) / (b.rt - a.rt), 0, 1.15) : 1;
-        p = { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, y: a.y + (b.y - a.y) * f, h: a.h + wrapA(b.h - a.h) * f, sp: b.sp }; }
+      else if (c.buf.length){
+        clockTick(c, dt); p = sampleAt(c.buf, c.play); }
       else if (S.phase === 'count' || rt < 1.5){ const d = slotDist(c.slot), i = wi(-Math.round(d / DS)), u = slotU(c.slot); p = { x: PX[i] + NX[i] * u, z: PZ[i] + NZ[i] * u, y: trackY(i, u), h: Math.atan2(TX[i], TZ[i]), sp: 0 }; }
       if (!p){ c.car.visible = c.tag.visible = false; continue; }
       if (!(c.bot && isHost())){ c.px = p.x; c.pz = p.z; c.py = p.y; c.ph = p.h; c.sp = p.sp; }
-      // only a big jump (a new host taking over) gets eased; normal movement is drawn exactly
-      const g = c.gx == null || Math.hypot(p.x - c.gx, p.z - c.gz) < 6 ? 1 : Math.min(1, dt * 10);
+      // drawn exactly; only a sudden jump (someone pressing reset, a new host taking over) is eased over a few frames
+      const g = c.gx == null || Math.hypot(p.x - c.gx, p.z - c.gz) < 4 ? 1 : Math.min(1, dt * 12);
       c.gx = c.gx == null ? p.x : c.gx + (p.x - c.gx) * g; c.gz = c.gz == null ? p.z : c.gz + (p.z - c.gz) * g; c.gy = c.gy == null ? p.y : c.gy + (p.y - c.gy) * g; c.gh = c.gh == null ? p.h : c.gh + wrapA(p.h - c.gh) * g;
       c.car.visible = true; c.li = poseOnRoad(c.car, c.gx, c.gy, c.gz, c.gh, c.li); c.car.userData.wheels.forEach(w => w.rotation.x += (p.sp || 0) * dt / .35);
       c.tag.position.set(c.gx, c.gy + 2.3, c.gz); const cd = camera.position.distanceTo(c.car.position); c.tag.visible = cd > 7; const sc = clamp(cd * .06, 2, 4.4); c.tag.scale.set(sc, sc / 4, 1);
