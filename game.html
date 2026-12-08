@@ -113,6 +113,18 @@ body.vert #stage{--vw:min(100vw,calc(100vh * 9 / 16));top:0!important;bottom:0;l
   .pad.r{gap:9px}.pedal.brake{width:72px;height:86px}.pedal.gas{width:64px;height:114px}.steer{width:min(196px,calc(100vw - 196px));height:70px}.steer span{display:none}.steer .rail{left:16px;right:16px}}
 .overlay{position:absolute;inset:0;display:none;place-items:center;grid-template-columns:minmax(0,1fr);justify-items:center;padding:16px;padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right));background:rgba(8,12,16,.45);overflow-x:hidden}
 .overlay.on{display:grid}
+.go.mp{margin-top:12px;background:#121a20;color:#fff;box-shadow:0 5px 0 #000}.go.mp small{font:700 13px Rubik,system-ui,sans-serif;opacity:.7;margin-left:6px}
+.mpstand{position:absolute;top:186px;left:14px;display:none;flex-direction:column;gap:3px;font:700 13px Rubik,system-ui,-apple-system,sans-serif;color:#fff;pointer-events:none}
+.mpstand.on{display:flex}.mpstand>div{display:grid;grid-template-columns:22px 128px 54px;align-items:center;background:rgba(10,14,18,.62);border-radius:8px;padding:4px 8px}
+.mpstand>div.me{background:#ffcc00;color:#121a20}.mpstand>div b{font-weight:900}.mpstand>div span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.mpstand>div i{font-style:normal;text-align:right;opacity:.85;font-variant-numeric:tabular-nums}
+.mpstand .mppos{display:block;background:none;padding:0 0 4px;font:italic 900 40px Rubik,system-ui,sans-serif;text-shadow:0 2px 0 rgba(0,0,0,.4)}
+.mphead{display:flex;justify-content:space-between;align-items:baseline;margin:10px 0 4px}.mphead b{font:900 24px Rubik,system-ui,sans-serif}.mphead span{font:900 20px Rubik,system-ui,sans-serif;color:#7a8590}
+.mpsub{margin:0 0 12px;color:#55606a;font:600 14px Rubik,system-ui,sans-serif}
+.mplist{list-style:none;margin:0 0 14px;padding:0;display:flex;flex-direction:column;gap:6px}.mplist li{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:12px;background:#f0f3f5;font:700 16px Rubik,system-ui,sans-serif}
+.mplist li.me{background:#ffcc00}.mplist li.empty{color:#9aa4ad;background:#f7f9fa}.mplist.res li b{width:22px;font-weight:900}.mplist.res li span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.mplist.res li i{font-style:normal;font-variant-numeric:tabular-nums;color:#55606a}
+@media (max-height:500px){.mpstand>div:not(.mppos):not(.me):not(.near){display:none}}
+@media (max-width:700px),(pointer:coarse){.mpstand{top:104px;font-size:11px}.mpstand>div{grid-template-columns:18px 96px 44px;padding:3px 6px}.mpstand .mppos{font-size:30px}}
+
 .card{width:min(440px,100%);max-width:100%;min-width:0;background:#fff;border-radius:24px;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,.35);animation:cin .35s cubic-bezier(.2,1.3,.4,1)}
 @keyframes cin{from{transform:translateY(20px) scale(.96);opacity:0}}
 .logo{font:900 40px/1 Rubik,system-ui,-apple-system,sans-serif;letter-spacing:-.03em;font-style:italic}.logo i{background:var(--accent);padding:0 8px;border-radius:8px;margin-left:2px}
@@ -235,6 +247,7 @@ body.vert #stage{--vw:min(100vw,calc(100vh * 9 / 16));top:0!important;bottom:0;l
   <canvas id="mini" width="280" height="280"></canvas>
   <div class="info" id="info"></div>
   <div class="time"><b id="timer">0:00.000</b><div class="lapl"><span class="lap" id="lapN">LAP 1/3</span><span id="lapTime">0:00.000</span></div><div class="secs"><i id="sec0"></i><i id="sec1"></i><i id="sec2"></i></div><span class="bestl" id="bestLap"></span><span class="rival" id="rivalChip"></span></div>
+  <div class="mpstand" id="mpStand"><div class="mppos" id="mpPos">P1</div></div>
   <div class="delta" id="delta"></div>
   <div class="msg" id="msg"></div>
   <div class="warn" id="warn">Wrong way!</div>
@@ -261,6 +274,8 @@ body.vert #stage{--vw:min(100vw,calc(100vh * 9 / 16));top:0!important;bottom:0;l
   <p class="rotate">📱 Turn your phone sideways for the best view.</p>
   <p class="help"><span class="kb"><kbd>W</kbd> gas · <kbd>S</kbd> brake · <kbd>A</kbd><kbd>D</kbd> steer · </span>Go on green, not before.</p>
   <button class="go" id="startBtn">Race</button>
+  <button class="go mp" id="mpBtn" onclick="location.href=location.pathname+'?mp'">Multiplayer <small>6 cars · 4 laps</small></button>
+  <button class="go alt" id="soloBtn" style="display:none" onclick="location.href=location.pathname">Solo time trial</button>
   <button class="go alt" id="boardBtn">Today's rankings</button>
   <button class="go alt" id="pastBtn">Past tracks</button>
   <a class="go disc" href="https://discord.gg/r4Bm84GCK" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.3 4.4A19.6 19.6 0 0 0 15.4 3l-.6 1.3a18 18 0 0 0-5.6 0L8.6 3a19.6 19.6 0 0 0-4.9 1.5C.6 9.1-.3 13.7.1 18.2a19.8 19.8 0 0 0 6 3l1.3-2.1a12.6 12.6 0 0 1-2-1l.5-.4a14 14 0 0 0 12.2 0l.5.4c-.6.4-1.3.7-2 1l1.3 2.1a19.7 19.7 0 0 0 6-3c.5-5.2-.9-9.7-3.6-13.8ZM8.3 15.4c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4Zm7.4 0c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4Z"/></svg>Join the Discord</a>
@@ -269,6 +284,20 @@ body.vert #stage{--vw:min(100vw,calc(100vh * 9 / 16));top:0!important;bottom:0;l
   <p class="foot"><a href="https://hotlaple.fun/about" target="_blank" rel="noopener">How to play</a> · <a href="https://hotlaple.fun/guides" target="_blank" rel="noopener">Guides</a> · <a href="https://hotlaple.fun/results" target="_blank" rel="noopener">Results</a> · <a href="https://hotlaple.fun/sponsor" target="_blank" rel="noopener">Advertise</a> · <a href="https://discord.gg/r4Bm84GCK" target="_blank" rel="noopener">Discord</a> · <a href="https://hotlaple.fun/contact" target="_blank" rel="noopener">Contact</a> · <a href="https://hotlaple.fun/privacy" target="_blank" rel="noopener">Privacy</a></p>
 </div></div>
 
+<div class="overlay" id="mpO"><div class="card">
+  <div class="logo">Hot<i>Laple</i></div>
+  <div class="mphead"><b id="mpTitle">Finding drivers…</b><span id="mpCount"></span></div>
+  <p class="mpsub" id="mpSub">Connecting</p>
+  <ol class="mplist" id="mpList"></ol>
+  <button class="go alt" id="mpCancel">Cancel</button>
+</div></div>
+<div class="overlay rank" id="mpR"><div class="card">
+  <div class="mphead"><b id="mpRTitle">Race over</b></div>
+  <p class="mpsub" id="mpRSub"></p>
+  <ol class="mplist res" id="mpRList"></ol>
+  <button class="go" id="mpAgain">Race again</button>
+  <button class="go alt" id="mpSolo">Solo time trial</button>
+</div></div>
 <div class="overlay rank" id="revO"><div class="card wide">
   <div class="rhead"><span>Upcoming circuits · only you can see this</span><button class="x" id="closeRev" aria-label="Close">✕</button></div>
   <p class="rvh">Approve each day's track or swap it for a new one. Test drive any of them first. A track you don't review goes live on its day as it is.</p>
@@ -323,7 +352,9 @@ body.vert #stage{--vw:min(100vw,calc(100vh * 9 / 16));top:0!important;bottom:0;l
 <script>
 {
 /* ================= settings ================= */
-const LAUNCH = '2026-11-26', ZONE = 'America/Chicago', LAPS = 1;
+const LAUNCH = '2026-11-26', ZONE = 'America/Chicago';
+let LAPS = 1;   // multiplayer races are 4 laps
+const MPMODE = new URLSearchParams(location.search).has('mp');
 // Leaderboard server for your own site (see server/worker.js). Blank = Claude preview store or local-only.
 const API_URL = '', GAME = 'gridline';
 // Ads: your AdSense publisher id and slot ids. Blank = placeholders.
@@ -517,10 +548,11 @@ const dayLabel = k => new Date(k + 'T12:00:00Z').toLocaleDateString('en-US', { w
   let v = store.get('gl:var:' + KEY, 0); const b = $('startBtn'); b.disabled = true; b.textContent = 'Loading today\'s circuit…';
   try { const d = await getDecision(KEY); if (d && d.variant != null){ v = d.variant | 0; store.set('gl:var:' + KEY, v); } } catch(e){}
   b.disabled = false; b.textContent = 'Race';
-  main(KEY, v, false);
+  main(KEY, v, false, false, false, MPMODE);
 })();
 
-function main(PLAYKEY, VARIANT, PREVIEW, REPLAY, PAST){
+function main(PLAYKEY, VARIANT, PREVIEW, REPLAY, PAST, MPON){
+const MP = MPON ? {} : null; if (MP) LAPS = 4;
 // no 3D graphics on this device (WebGL switched off): say so plainly instead of a blank screen
 { let gl = false; try { const c = document.createElement('canvas'); gl = !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl'))); } catch(e){}
   if (!gl || !window.THREE){ const b = $('startBtn'); b.disabled = true; b.textContent = !window.THREE ? 'Couldn\'t load the game' : '3D graphics are off';
@@ -1139,6 +1171,7 @@ function engineUpdate(speed){
 /* ================= race flow: five red lights, then lights out ================= */
 let countT = 0, holdT = 1;
 function startRace(){
+  if (MP){ if (S.phase !== 'race' && S.phase !== 'count') MP.join(); return; }
   audioInit(); if (typeof releaseAll === 'function') releaseAll();
   for (const o of document.querySelectorAll('.overlay')) o.classList.remove('on');
   resetRace(); S.phase = 'count'; countT = 0; holdT = .4 + Math.random() * 1.6; BEST.tries++; store.set(SKEY, BEST); startsPing();
@@ -1157,6 +1190,7 @@ function lightsOut(){
   if (keys.gas){ S.stall = .9; S.react = -1; say('Jump start! Wheelspin', 1300); buzz([40, 30, 40]); }   // holding the gas as the lights go green spins the wheels
 }
 function finish(){
+  if (MP){ S.phase = 'done'; sfx('finish'); hud(); for (let k=0;k<90;k++){ const a = Math.random()*6.28, v = 4 + Math.random()*7; emit(S.x, S.y + 3, S.z, Math.cos(a)*v, 8 + Math.random()*10, Math.sin(a)*v, .25, 2.2, 12, [0xffcc00,0xff4d3a,0x2a7bff,0xffffff,0x2ecc71][k%5]); } MP.finish(); return; }
   S.phase = 'done'; sfx('finish'); lapsSinceAd++; store.set('gl:adlaps', lapsSinceAd);
   LASTLAP = { time: S.t, rec: rec.slice(), sec: (S.secs[0] || []).slice() };
   const t = S.t, pb = BEST.time == null || t < BEST.time;
@@ -1350,7 +1384,7 @@ $('muteBtn').style.opacity = muted ? .45 : 1;
 $('ghostBtn').style.opacity = ghostOn ? 1 : .45;
 $('camBtn').onclick = toggleCam; $('ghostBtn').onclick = toggleGhost; $('muteBtn').onclick = toggleMute; $('recBtn').onclick = recover;
 function goHome(){
-  if (RPL && RPL.on) return; releaseAll();
+  if (RPL && RPL.on) return; releaseAll(); if (MP) MP.leave();
   for (const k in keys) keys[k] = false;
   if (S.phase === 'count' || S.phase === 'race'){ resetRace(); S.vx = S.vz = S.w = 0; }
   S.phase = 'menu';
@@ -1544,7 +1578,7 @@ function setRival(run, quiet){
 async function raceGhost(x, btn){ const run = await getLap(x, btn); if (!run) return; gateTop(x.pid, x.name, () => raceGhostGo(run)); }
 function raceGhostGo(run){ setRival(run); $('endO').classList.remove('on'); if (S.phase !== 'race' && S.phase !== 'count') $('startO').classList.add('on'); }
 async function watchLap(x, btn){ const run = await getLap(x, btn); if (!run) return; RPL.watch = run; startReplayMode({ total: 1, runs: [run] }); playReplay(false); }
-{ const sv = store.get('gl:rival:' + SEEDKEY, null); if (sv && sv.g && !REPLAY){ try { setRival(lapRun(sv, sv.pid), true); } catch(e){} } }
+{ const sv = store.get('gl:rival:' + SEEDKEY, null); if (sv && sv.g && !REPLAY && !MP){ try { setRival(lapRun(sv, sv.pid), true); } catch(e){} } }
 
 async function startReplayMode(pre){
   RPL.on = true; for (const o of document.querySelectorAll('.overlay')) o.classList.remove('on');
@@ -1762,6 +1796,7 @@ function drawMini(){
   mctx.clearRect(0, 0, 280, 280); mctx.drawImage(mapBg, 0, 0);
   if (RIVAL && RIVAL.car.visible){ const [rx, ry] = mapPt(RIVAL.car.position.x, RIVAL.car.position.z); mctx.fillStyle = '#' + ((LIVERIES[RIVAL.liv] || LIVERIES[0])[0]).toString(16).padStart(6, '0'); mctx.globalAlpha = .85; mctx.beginPath(); mctx.arc(rx, ry, 8, 0, 7); mctx.fill(); mctx.globalAlpha = 1; }
   if (ghostCar.visible){ const [gx, gy] = mapPt(ghostCar.position.x, ghostCar.position.z); mctx.fillStyle = 'rgba(255,255,255,.9)'; mctx.beginPath(); mctx.arc(gx, gy, 8, 0, 7); mctx.fill(); }
+  if (MP) MP.mini(mctx, mapPt);
   const [cx, cy] = mapPt(S.x, S.z); mctx.fillStyle = '#' + LIVERIES[liv][0].toString(16).padStart(6, '0'); mctx.strokeStyle = '#fff'; mctx.lineWidth = 3; mctx.beginPath(); mctx.arc(cx, cy, 10, 0, 7); mctx.fill(); mctx.stroke();
 }
 const LC = $('lines'), lctx = LC.getContext('2d'), streaks = [];
@@ -1773,6 +1808,212 @@ function drawLines(speed, dt){
   const cx = w/2, cy = h*.5, Rr = Math.hypot(w, h)/2; lctx.strokeStyle = `rgba(255,255,255,${.1 + .16*k})`; lctx.lineWidth = 2; lctx.beginPath();
   for (const st of streaks){ st.r += st.v * dt; if (st.r > 1.1){ st.r = .35 + Math.random()*.2; st.a = Math.random()*6.28; } const c = Math.cos(st.a), sn = Math.sin(st.a); lctx.moveTo(cx + c*st.r*Rr, cy + sn*st.r*Rr); lctx.lineTo(cx + c*(st.r + .1)*Rr, cy + sn*(st.r + .1)*Rr); }
   lctx.stroke();
+}
+
+/* ================= multiplayer: 6 cars, 4 laps, live; bots fill the empty grid slots =================
+   The server (a Cloudflare Durable Object per race) groups players, locks the grid, says when the lights go out,
+   relays every car's position ~10 times a second, and decides the finishing order. Cars don't collide.
+   Bots are worked out the same way on every player's device from the race seed, so everyone sees the same bots. */
+if (MP){
+  const sock = () => (API_URL || location.origin).replace(/^http/, 'ws') + '/mp/ws';
+  const mpRand = rng;   // same seeded generator as the tracks
+  const GRID_ROW = 12, GRID_COL = 6, GRID_FRONT = 10;
+  const slotDist = s => GRID_FRONT + Math.floor(s / 2) * GRID_ROW + (s % 2) * GRID_COL;   // metres behind the line
+  const slotU = s => s % 2 ? -GRID_U : GRID_U;
+
+  // ---------- bots: a racing line, a speed limit at every point from the same grip model as the player's car, then lap times from that
+  const LINE = (() => {
+    const box = (src, w) => { const o = new Float32Array(N); let s = 0; for (let k=-w;k<=w;k++) s += src[wi(k)]; for (let i=0;i<N;i++){ o[i] = s / (2*w+1); s += src[wi(i+w+1)] - src[wi(i-w)]; } return o; };
+    const k1 = box(SM, Math.round(30/DS)), ul = new Float32Array(N), kap = new Float32Array(N);
+    for (let i=0;i<N;i++) ul[i] = -clamp(k1[i] * 70, -1, 1) * (W - 1.7);   // toward the inside of each corner
+    const u = box(box(ul, Math.round(14/DS)), Math.round(14/DS));
+    // how tight the line itself is: a little less than the centre line, because it cuts across the corner
+    const k2 = box(SM, Math.round(12/DS)); for (let i=0;i<N;i++) kap[i] = Math.abs(k2[i]) * .82;
+    return { u, kap };
+  })();
+  const accelAt = v => Math.min(15 * (1 - Math.pow(clamp(v / VMAX, 0, 1), 2.2)) + .5, 11.5 + (v > 30 ? 99 : 0)) - (.6 + v * .006) * .3;
+  const vCorner = (kap, s) => kap < 1e-5 ? VMAX : Math.min(VMAX, (.32*s + Math.sqrt(.1024*s*s + 56*s*kap)) / (2*kap));
+  // time to cover the path [k0 .. k0+len) in track indices, from a standstill, with skill s; returns cumulative times
+  function botRun(s, startIdx, len, slow){
+    const lim = new Float32Array(len + 1), v = new Float32Array(len + 1), T = new Float64Array(len + 1);
+    for (let k=0;k<=len;k++){ const i = wi(startIdx + k); lim[k] = vCorner(LINE.kap[i], s) * (slow ? slow(k) : 1); }
+    for (let k=len-1;k>=0;k--){ const b = (14 + .15 * lim[k+1]) * Math.min(1.05, .78 + .22 * s); lim[k] = Math.min(lim[k], Math.sqrt(lim[k+1]*lim[k+1] + 2 * b * DS)); }
+    v[0] = 0; T[0] = 0;
+    for (let k=1;k<=len;k++){ const a = accelAt(v[k-1]) * Math.min(1, .86 + .14 * s); v[k] = Math.min(lim[k], Math.sqrt(v[k-1]*v[k-1] + 2 * a * DS)); T[k] = T[k-1] + 2 * DS / Math.max(.8, v[k-1] + v[k]); }
+    return { T, v };
+  }
+  // the board's laps are from the normal grid spot (10 m back) to the line: find the skill that drives that lap in the target time
+  function skillFor(target){
+    const g = Math.round(GRID_FRONT / DS); let lo = .25, hi = 3;
+    for (let it=0; it<26; it++){ const m = (lo + hi) / 2, t = botRun(m, GRID_I, N + g).T[N + g] + .25; if (t > target) lo = m; else hi = m; }
+    return (lo + hi) / 2;
+  }
+  function makeBot(r, seed){
+    const R = mpRand(hash('bot' + seed + ':' + r.slot));
+    const fallback = LEN / [56, 53.5, 51, 49, 47, 45][r.skill % 6];
+    const s = skillFor(r.target || fallback), d = Math.round(slotDist(r.slot) / DS), start = wi(-d), len = LAPS * N + d;
+    // a mistake or two: on some laps one corner is taken a bit slower
+    const slips = []; for (let lap=0; lap<LAPS; lap++) if (R() < .55){ const c = CORNERS[Math.floor(R() * CORNERS.length)]; if (c) slips.push({ at: lap * N + d + c.i, f: .86 + R() * .08 }); }
+    const slow = k => { let f = 1; for (const sl of slips){ const dd = k - sl.at; if (dd > -40/DS && dd < 50/DS) f = Math.min(f, sl.f); } return f; };
+    const run = botRun(s, start, len, slow), react = .18 + R() * .22, lane = (R() - .5) * 1.8;
+    return { s, start, d, len, T: run.T, v: run.v, react, lane, total: run.T[len] + react };
+  }
+  // where a bot is at race time t (seconds after the lights went out)
+  function botAt(b, t, slot){
+    let k;
+    if (t <= b.react) k = 0;
+    else if (t - b.react >= b.T[b.len]) k = b.len + (b.v[b.len] * 3 * (1 - Math.exp(-(t - b.react - b.T[b.len]) / 3))) / DS;
+    else { const tt = t - b.react; let lo = 0, hi = b.len; while (hi - lo > 1){ const m = (lo + hi) >> 1; if (b.T[m] < tt) lo = m; else hi = m; } k = lo + (tt - b.T[lo]) / Math.max(1e-6, b.T[hi] - b.T[lo]); }
+    const pos = (kk) => { const fi = b.start + kk, i0 = Math.floor(fi), a = fi - i0, i = wi(i0), j = wi(i0 + 1);
+      const blend = sstep(0, 140 / DS, kk), u = slotU(slot) * (1 - blend) + (lerpArr(LINE.u, wi(fi)) + b.lane) * blend;
+      const nx = NX[i] + (NX[j] - NX[i]) * a, nz = NZ[i] + (NZ[j] - NZ[i]) * a;
+      return [PX[i] + (PX[j] - PX[i]) * a + nx * u, PZ[i] + (PZ[j] - PZ[i]) * a + nz * u, wi(fi), u]; };
+    const p = pos(k), q = pos(k + 2), sp = k >= b.len ? b.v[b.len] * Math.exp(-(t - b.react - b.T[b.len]) / 3) : b.v[Math.min(b.len, Math.floor(k))] || 0;
+    return { x: p[0], z: p[1], y: groundY(p[2], p[3], p[0], p[1]), h: Math.atan2(q[0] - p[0], q[1] - p[1]), prog: k - b.d, sp };
+  }
+
+  // ---------- network
+  const M = MP; Object.assign(M, { ws: null, state: 'idle', off: 0, rtt: 1e9, cars: [], me: -1, goLocal: 0, lockLocal: 0, seed: 0, hold: 1, results: null, fins: {}, sendT: 0, pingT: 0 });
+  // server time to this device's clock: from the ping exchange once there is one, else from the message's own timestamp
+  const toLocal = (sms, snow) => M.rtt < 1e9 ? sms - M.off : performance.now() + (sms - (snow || sms));
+  const raceClock = () => (performance.now() - M.goLocal) / 1000;
+  function mpSend(m){ if (M.ws && M.ws.readyState === 1) M.ws.send(JSON.stringify(m)); }
+  function ping(){ mpSend({ t: 'ping', c: performance.now() }); }
+  function clearCars(){ for (const c of M.cars){ if (c.car) scene.remove(c.car); if (c.tag) scene.remove(c.tag); } M.cars = []; }
+  function mpLeave(){ if (M.ws){ try { M.ws.onclose = null; M.ws.close(); } catch(e){} } M.ws = null; M.state = 'idle'; clearCars(); $('mpO').classList.remove('on'); $('mpStand').classList.remove('on'); }
+
+  function mpJoin(){
+    mpLeave(); audioInit(); releaseAll();
+    for (const o of document.querySelectorAll('.overlay')) o.classList.remove('on');
+    S.phase = 'menu'; resetRace(); M.results = null; M.fins = {}; M.rtt = 1e9;
+    $('mpO').classList.add('on'); $('mpTitle').textContent = 'Finding drivers…'; $('mpSub').textContent = 'Connecting'; $('mpList').innerHTML = ''; $('mpCount').textContent = '';
+    const q = new URLSearchParams({ track: SEEDKEY, pid: PLAYER, name: NAME || 'Driver', liv: String(liv) });
+    let ws; try { ws = new WebSocket(sock() + '?' + q); } catch(e){ $('mpSub').textContent = 'Couldn\'t connect. Try again.'; return; }
+    M.ws = ws; M.state = 'lobby';
+    ws.onopen = () => { for (let k=0;k<5;k++) setTimeout(ping, k * 120); };
+    ws.onmessage = ev => { let m; try { m = JSON.parse(ev.data); } catch(e){ return; } onMsg(m); };
+    ws.onclose = () => { if (M.ws !== ws) return; M.ws = null;
+      if (M.state === 'lobby'){ $('mpSub').textContent = 'Lost the connection. Tap to try again.'; }
+      else if (M.state === 'race' && S.phase === 'race') toast('Lost the connection to the race'); };
+  }
+  function onMsg(m){
+    if (m.t === 'pong'){ const now = performance.now(), rtt = now - m.c; if (rtt < M.rtt){ M.rtt = rtt; M.off = m.s - (m.c + rtt / 2); } return; }
+    if (m.t === 'hello' || m.t === 'lobby'){ if (m.lockAt) M.lockLocal = toLocal(m.lockAt, m.now); if (m.names) lobbyPaint(m.names); return; }
+    if (m.t === 'start') return onStart(m);
+    if (m.t === 's'){ const c = M.cars[m.k]; if (!c || c.bot) return; const p = m.p; c.buf.push({ rt: p[5], x: p[0], z: p[1], y: p[2], h: p[3], prog: p[4], sp: p[6] }); if (c.buf.length > 40) c.buf.splice(0, c.buf.length - 40); c.prog = p[4]; return; }
+    if (m.t === 'fin'){ M.fins[m.k] = m.time; const c = M.cars[m.k]; if (c && m.k !== M.me) toast(`${c.name} finished · ${fmt(m.time)}`); return; }
+    if (m.t === 'left'){ const c = M.cars[m.k]; if (c && !c.bot){ c.left = true; if (c.car) c.car.visible = false; if (c.tag) c.tag.visible = false; toast(`${c.name} left the race`); } return; }
+    if (m.t === 'results'){ M.results = m.rows; M.state = 'done'; resultsPaint(); return; }
+  }
+  function lobbyPaint(names){
+    $('mpCount').textContent = `${names.length}/6`;
+    $('mpList').innerHTML = ''; for (let k=0;k<6;k++){ const li = document.createElement('li'); if (names[k]){ li.textContent = names[k]; if (k === names.indexOf(NAME)) li.className = 'me'; } else { li.textContent = 'Waiting…'; li.className = 'empty'; } $('mpList').append(li); }
+  }
+  function lobbyTick(){
+    if (M.state !== 'lobby') return;
+    const left = Math.max(0, Math.ceil((M.lockLocal - performance.now()) / 1000));
+    $('mpSub').textContent = M.lockLocal ? `Race starts in ${left}s · bots fill any empty spots` : 'Connecting';
+    if (performance.now() - M.pingT > 1500){ M.pingT = performance.now(); ping(); }
+  }
+
+  function onStart(m){
+    M.state = 'race'; M.seed = m.seed; M.me = m.you; M.goLocal = toLocal(m.goAt, m.now); M.hold = .4 + mpRand(m.seed)() * 1.2;
+    $('mpO').classList.remove('on'); clearCars();
+    for (const r of m.roster){
+      const c = { slot: r.slot, name: r.name, bot: r.bot, liv: r.liv, buf: [], prog: -slotDist(r.slot) / DS, left: false, li: undefined, me: r.slot === m.you };
+      if (!c.me){ const L2 = LIVERIES[r.liv] || LIVERIES[0]; c.car = makeF1(L2[0], L2[1], false); scene.add(c.car);
+        const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64; c.tagC = cv; c.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false, transparent: true })); c.tag.renderOrder = 5; scene.add(c.tag); c.tagTxt = ''; drawTag(c, r.bot ? r.name + ' · bot' : r.name); }
+      if (r.bot) c.b = makeBot(r, m.seed);
+      M.cars[r.slot] = c;
+    }
+    // every device works the bots out the same way; the server keeps the first answer for the results
+    const times = {}; for (const c of M.cars) if (c.bot) times[c.slot] = Math.round(c.b.total * 1000) / 1000; mpSend({ t: 'bots', times });
+    // onto the grid
+    audioInit(); releaseAll(); for (const o of document.querySelectorAll('.overlay')) o.classList.remove('on');
+    resetRace(); const d = slotDist(M.me); placeAt(wi(-Math.round(d / DS)), slotU(M.me)); S.prog = -d / DS;
+    S.phase = 'count'; countT = 0; holdT = M.hold; $('lights').classList.add('on'); lightsUpdate.last = 0;
+    $('mpStand').classList.add('on'); say(`Grid slot P${M.me + 1} · ${m.roster.filter(r => !r.bot).length} human${m.roster.filter(r => !r.bot).length === 1 ? '' : 's'}`, 1800);
+  }
+
+  // ---------- each frame: lights on the shared clock, send my car, move everyone else, the standings
+  const standRows = [];
+  function standings(){
+    const rows = M.cars.map(c => {
+      if (c.me) return { c, fin: S.phase === 'done' ? S.t : null, prog: S.prog };
+      if (c.bot){ const rt = raceClock(); const fin = rt >= c.b.total ? c.b.total : null; return { c, fin, prog: c.prog }; }
+      return { c, fin: M.fins[c.slot] ?? null, prog: c.left ? -1e9 : c.prog };
+    });
+    rows.sort((a, b) => (a.fin == null) - (b.fin == null) || (a.fin != null ? a.fin - b.fin : b.prog - a.prog));
+    return rows;
+  }
+  M.frame = (dt, now) => {
+    lobbyTick();
+    if (M.state !== 'race' && M.state !== 'done') return;
+    const rt = raceClock();
+    if (S.phase === 'race' || S.phase === 'done'){
+      if (now - M.sendT > 95 && S.phase === 'race'){ M.sendT = now; mpSend({ t: 's', p: [S.x, S.z, S.y, S.h, S.prog, rt, Math.hypot(S.vx, S.vz)] }); }
+      if (now - M.pingT > 4000){ M.pingT = now; ping(); }
+    }
+    const show = rt - .15;   // other humans are drawn a little in the past so there's always data either side
+    for (const c of M.cars){
+      if (!c || c.me || c.left) continue;
+      let p = null;
+      if (c.bot){ p = botAt(c.b, Math.max(0, rt), c.slot); c.prog = p.prog; }
+      else if (c.buf.length){ const B = c.buf; let j = B.length - 1; while (j > 0 && B[j - 1].rt > show) j--;
+        const a = B[Math.max(0, j - 1)], b = B[j], f = b.rt > a.rt ? clamp((show - a.rt) / (b.rt - a.rt), 0, 1.3) : 1;
+        p = { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, y: a.y + (b.y - a.y) * f, h: a.h + wrapA(b.h - a.h) * f, sp: b.sp }; }
+      else if (S.phase === 'count' || rt < 1){ const d = slotDist(c.slot), i = wi(-Math.round(d / DS)), u = slotU(c.slot); p = { x: PX[i] + NX[i] * u, z: PZ[i] + NZ[i] * u, y: trackY(i, u), h: Math.atan2(TX[i], TZ[i]), sp: 0 }; }
+      if (!p){ c.car.visible = c.tag.visible = false; continue; }
+      c.car.visible = true; c.li = poseOnRoad(c.car, p.x, p.y, p.z, p.h, c.li); c.car.userData.wheels.forEach(w => w.rotation.x += (p.sp || 0) * dt / .35);
+      c.px = p.x; c.pz = p.z;
+      c.tag.position.set(p.x, p.y + 2.3, p.z); const cd = camera.position.distanceTo(c.car.position); c.tag.visible = cd > 7; const sc = clamp(cd * .06, 2, 4.4); c.tag.scale.set(sc, sc / 4, 1);
+    }
+    // standings panel
+    const rows = standings(), lead = rows[0];
+    const el = $('mpStand'); if (!standRows.length){ for (let k=0;k<6;k++){ const r = document.createElement('div'); r.innerHTML = '<b></b><span></span><i></i>'; el.append(r); standRows.push(r); } }
+    const mi = rows.findIndex(r => r.c.me);
+    rows.forEach((r, k) => { const row = standRows[k]; if (!row) return; row.className = r.c.me ? 'me' : Math.abs(k - mi) === 1 ? 'near' : '';
+      row.children[0].textContent = k + 1; row.children[1].textContent = (r.c.me ? 'You' : r.c.name) + (r.c.bot ? ' 🤖' : '');
+      let g = ''; if (r.fin != null) g = k === 0 ? fmt(r.fin) : '+' + (r.fin - lead.fin).toFixed(2); else if (k > 0 && lead){ const dp = (lead.fin != null ? LAPS * N : lead.prog) - r.prog; g = dp > N ? '+' + Math.floor(dp / N) + ' lap' + (dp >= 2 * N ? 's' : '') : '+' + Math.max(0, dp * DS / 60).toFixed(1); }
+      row.children[2].textContent = g; });
+    for (let k=rows.length;k<6;k++) if (standRows[k]) standRows[k].style.display = 'none';
+    const myPos = rows.findIndex(r => r.c.me) + 1; $('mpPos').textContent = `P${myPos}`; M.myPos = myPos;
+  };
+  M.mini = (ctx, mapPtF) => {
+    if (M.state !== 'race' && M.state !== 'done') return;
+    for (const c of M.cars){ if (!c || c.me || c.left || c.px == null) continue; const [x, y] = mapPtF(c.px, c.pz); ctx.fillStyle = '#' + ((LIVERIES[c.liv] || LIVERIES[0])[0]).toString(16).padStart(6, '0'); ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.fill(); ctx.stroke(); }
+  };
+  M.countT = now => 4.5 + M.hold - (M.goLocal - now) / 1000;
+  M.finish = () => {
+    mpSend({ t: 'fin', time: Math.round(S.t * 1000) / 1000 });
+    const pos = M.myPos || 1;
+    say(pos === 1 ? 'You win!' : `Finished P${pos}`, 2200);
+    setTimeout(() => { if (M.state === 'race' || M.state === 'done') resultsPaint(); }, 2400);
+  };
+  function resultsPaint(){
+    const fin = !!M.results; $('mpR').classList.add('on');
+    const rows = fin ? M.results.map(r => ({ pos: r.pos, name: r.name, bot: r.bot, me: r.slot === M.me, time: r.time, dnf: r.dnf }))
+                     : standings().map((r, k) => ({ pos: k + 1, name: r.c.name, bot: r.c.bot, me: r.c.me, time: r.fin, dnf: false }));
+    const lead = rows.find(r => r.time != null);
+    const mine = rows.find(r => r.me);
+    $('mpRTitle').textContent = mine ? (mine.pos === 1 ? 'You won!' : `You finished P${mine.pos}`) : 'Race over';
+    $('mpRSub').textContent = fin ? `${V.gp} · ${LAPS} laps · final result` : 'Waiting for the others to finish…';
+    const ol = $('mpRList'); ol.innerHTML = '';
+    for (const r of rows){ const li = document.createElement('li'); if (r.me) li.className = 'me';
+      const t = r.time == null ? (fin ? 'DNF' : 'racing…') : r === lead ? fmt(r.time) : '+' + (r.time - lead.time).toFixed(3);
+      li.innerHTML = `<b>${r.pos}</b><span></span><i>${t}</i>`; li.children[1].textContent = (r.me ? NAME + ' (you)' : r.name) + (r.bot ? ' · bot' : ''); ol.append(li); }
+    if (!fin) setTimeout(() => { if (!M.results && $('mpR').classList.contains('on')) resultsPaint(); }, 1000);
+  }
+  $('mpAgain').onclick = () => mpJoin();
+  $('mpSolo').onclick = () => { mpLeave(); location.href = location.pathname; };
+  $('mpCancel').onclick = () => { mpLeave(); goHome(); };
+  M.join = mpJoin; M.leave = mpLeave;
+  // the start card says what this mode is
+  $('startO').querySelector('.sub').textContent = 'Race 5 others live. 4 laps. Bots fill any empty spots.';
+  $('startBtn').textContent = 'Find a race';
+  for (const id of ['boardBtn', 'pastBtn']) $(id).style.display = 'none';
+  $('soloBtn').style.display = ''; $('mpBtn').style.display = 'none';
+  $('tRestart').style.display = 'none';
 }
 
 /* ================= render loop ================= */
@@ -1787,8 +2028,10 @@ function frame(now){
   // keep the frame rate up on slower phones by lowering the resolution a step at a time
   prT += (now - (frame.t0 || now)) / 1000; frame.t0 = now; prN++;
   if (prT > 2){ const avg = prT / prN, floor = MOBILE ? .75 : 1; if (avg > 1/40 && PR > floor){ PR = Math.max(floor, PR - .25); renderer.setPixelRatio(PR); renderer.setSize(stageW(), stageH()); } prT = 0; prN = 0; }
+  if (MP && S.phase === 'count') countT = MP.countT(now) - dt;
   if (S.phase === 'count'){ countT += dt; lightsUpdate(); if (countT >= 4.5 + holdT) lightsOut(); }
   acc += dt; while (acc >= DT){ step(); acc -= DT; }
+  if (MP) MP.frame(dt, now);
   const speed = Math.hypot(S.vx, S.vz), fx = Math.sin(S.h), fz = Math.cos(S.h);
   // pose from the ground under each axle
   const gF = groundY(S.fi + 1.8*(fx*TX[S.i]+fz*TZ[S.i])/DS, S.u + 1.8*(fx*NX[S.i]+fz*NZ[S.i]), S.x + fx*1.8, S.z + fz*1.8);
@@ -1818,7 +2061,7 @@ function frame(now){
       else { gap.textContent = fmt(RIVAL.time); gap.className = ''; } } }
   // ghost
   const gh = BEST.ghost;
-  if (ghostOn && gh && gh.length >= 8 && (S.phase === 'race' || S.phase === 'done')){ const n = gh.length/4, f2 = Math.min(n - 1, S.t*30), i0 = Math.floor(f2), i1 = Math.min(n-1, i0+1), a = f2 - i0;
+  if (!MP && ghostOn && gh && gh.length >= 8 && (S.phase === 'race' || S.phase === 'done')){ const n = gh.length/4, f2 = Math.min(n - 1, S.t*30), i0 = Math.floor(f2), i1 = Math.min(n-1, i0+1), a = f2 - i0;
     ghostCar.visible = true; ghostCar.userData.li = poseOnRoad(ghostCar, gh[i0*4] + (gh[i1*4]-gh[i0*4])*a, gh[i0*4+2] + (gh[i1*4+2]-gh[i0*4+2])*a, gh[i0*4+1] + (gh[i1*4+1]-gh[i0*4+1])*a, gh[i0*4+3] + wrapA(gh[i1*4+3] - gh[i0*4+3]) * a, ghostCar.userData.li); }
   else ghostCar.visible = false;
   // camera
