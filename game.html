@@ -2076,9 +2076,9 @@ if (MP){
     const rows = M.cars.map(c => {
       if (c.me) return { c, fin: S.phase === 'done' ? S.t : null, prog: S.prog };
       if (c.bot) return { c, fin: c.b.fin, prog: c.prog };
-      return { c, fin: M.fins[c.slot] ?? null, prog: c.left ? -1e9 : c.prog };
+      return { c, fin: M.fins[c.slot] ?? null, prog: c.left ? -1e9 : c.prog, dnf: c.left && M.fins[c.slot] == null };
     });
-    rows.sort((a, b) => (a.fin == null) - (b.fin == null) || (a.fin != null ? a.fin - b.fin : b.prog - a.prog));
+    rows.sort((a, b) => (!!a.dnf - !!b.dnf) || (a.fin == null) - (b.fin == null) || (a.fin != null ? a.fin - b.fin : b.prog - a.prog));
     return rows;
   }
   // ---------- each physics step: my bumps; each frame: lights on the shared clock, send my car (and the bots, if I'm the host), move everyone else
@@ -2131,7 +2131,7 @@ if (MP){
     const mi = rows.findIndex(r => r.c.me);
     rows.forEach((r, k) => { const row = standRows[k]; if (!row) return; row.className = r.c.me ? 'me' : Math.abs(k - mi) === 1 ? 'near' : ''; row.style.display = '';
       row.children[0].textContent = k + 1; row.children[1].textContent = (r.c.me ? 'You' : r.c.name) + (r.c.bot ? ' 🤖' : '');
-      let g = ''; if (r.fin != null) g = k === 0 ? fmt(r.fin) : '+' + (r.fin - lead.fin).toFixed(2); else if (k > 0 && lead){ const dp = (lead.fin != null ? LAPS * N : lead.prog) - r.prog; g = '+' + Math.max(0, dp * DS / 60).toFixed(1); }
+      let g = ''; if (r.dnf) g = 'DNF'; else if (r.fin != null) g = k === 0 ? fmt(r.fin) : '+' + (r.fin - lead.fin).toFixed(2); else if (k > 0 && lead){ const dp = (lead.fin != null ? LAPS * N : lead.prog) - r.prog; g = '+' + Math.max(0, dp * DS / 60).toFixed(1); }
       row.children[2].textContent = g; });
     for (let k=rows.length;k<6;k++) if (standRows[k]) standRows[k].style.display = 'none';
     const myPos = mi + 1; $('mpPos').textContent = `P${myPos}`; M.myPos = myPos;
@@ -2150,14 +2150,14 @@ if (MP){
   function resultsPaint(){
     const fin = !!M.results; $('mpR').classList.add('on');
     const rows = fin ? M.results.map(r => ({ pos: r.pos, name: r.name, bot: r.bot, me: r.slot === M.me, time: r.time, dnf: r.dnf }))
-                     : standings().map((r, k) => ({ pos: k + 1, name: r.c.name, bot: r.c.bot, me: r.c.me, time: r.fin, dnf: false }));
+                     : standings().map((r, k) => ({ pos: k + 1, name: r.c.name, bot: r.c.bot, me: r.c.me, time: r.fin, dnf: !!r.dnf }));
     const lead = rows.find(r => r.time != null);
     const mine = rows.find(r => r.me);
     $('mpRTitle').textContent = mine ? (mine.pos === 1 ? 'You won!' : `You finished P${mine.pos}`) : 'Race over';
     $('mpRSub').textContent = fin ? `${V.gp} · final result` : 'Waiting for the others to finish…';
     const ol = $('mpRList'); ol.innerHTML = '';
     for (const r of rows){ const li = document.createElement('li'); if (r.me) li.className = 'me';
-      const t = r.time == null ? (fin ? 'DNF' : 'racing…') : r === lead ? fmt(r.time) : '+' + (r.time - lead.time).toFixed(3);
+      const t = r.dnf ? 'DNF' : r.time == null ? (fin ? '—' : 'racing…') : r === lead ? fmt(r.time) : '+' + (r.time - lead.time).toFixed(3);
       li.innerHTML = `<b>${r.pos}</b><span></span><i>${t}</i>`; li.children[1].textContent = (r.me ? NAME + ' (you)' : r.name) + (r.bot ? ' · bot' : ''); ol.append(li); }
     if (!fin) setTimeout(() => { if (!M.results && $('mpR').classList.contains('on')) resultsPaint(); }, 1000);
   }

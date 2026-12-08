@@ -156,11 +156,11 @@ export class Room {
     const rows = this.roster.map(r => {
       if (r.bot) return { slot: r.slot, name: r.name, bot: true, time: this.botTimes[r.slot] ?? null, prog: this.botProg[r.slot] ?? -1e9 };
       const p = this.players.find(x => x.slot === r.slot);
-      return { slot: r.slot, name: r.name, bot: false, time: p ? p.fin : null, left: !p || p.left, prog: p ? p.prog : -1e9 };
+      const gone = !p || p.left; return { slot: r.slot, name: r.name, bot: false, time: p ? p.fin : null, left: gone, prog: gone && (!p || p.fin == null) ? -1e9 : p.prog };   // left without finishing: last
     });
     // finishers by time, then everyone else by how far they got
     rows.sort((a, b) => (a.time == null) - (b.time == null) || (a.time != null ? a.time - b.time : b.prog - a.prog));
-    this.results = rows.map((r, i) => ({ pos: i + 1, slot: r.slot, name: r.name, bot: r.bot, time: r.time, dnf: r.time == null, left: !!r.left }));
+    this.results = rows.map((r, i) => ({ pos: i + 1, slot: r.slot, name: r.name, bot: r.bot, time: r.time, dnf: r.time == null && !!r.left, left: !!r.left }));   // DNF = left the race; still out on track = no time yet
     this.all({ t: 'results', rows: this.results });
     for (const t of this.timers) clearTimeout(t);
     setTimeout(() => { for (const p of this.players) try { p.ws.close(1000, 'race over'); } catch(e){} }, 20000);
